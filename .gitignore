@@ -4,3 +4,4 @@ builds/*
 *.keystore
 export_credentials.cfg
 android/build/
+/Microsoft/Windows/PowerShell/ModuleAnalysisCache

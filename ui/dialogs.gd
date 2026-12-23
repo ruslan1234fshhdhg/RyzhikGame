@@ -1,5 +1,6 @@
 extends "res://ui/kit.gd"
 
+const AndroidCards = preload("res://systems/android_cards.gd")
 const Ads = preload("res://systems/test_ads.gd")
 const Pay = preload("res://systems/test_pay.gd")
 const Card = preload("res://ui/postcard.gd")
@@ -397,6 +398,8 @@ func report():
 	var info = {"build":"0.3.0","view":app.view,"qa":profile.sandbox,"level":g.get("id"),"seed":g.get("origin"),"log":g.get("log",[]),"moves":g.get("moves"),"screen":[get_window().size.x,get_window().size.y],"platform":OS.get_name(),"infinite_moves":profile.infinite_moves}
 	var output = TextEdit.new()
 	output.editable = false
+	output.add_theme_color_override("font_readonly_color",INK)
+	output.add_theme_stylebox_override("read_only",style("fffdf5","cf9967",25))
 	output.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	output.add_theme_font_size_override("font_size",34)
 	output.text = JSON.stringify(info,"  ")
@@ -530,7 +533,9 @@ func card():
 	recipient.text_changed.connect(func(_value): change_card(0))
 	y += 141
 	action("Сохранить PNG",save_card,"mint",false,"save")
-	if OS.has_feature("pc"):
+	if AndroidCards.supported():
+		action("Сохранить и поделиться",save_card.bind(true),"paper",false,"share")
+	elif OS.has_feature("pc"):
 		action("Открыть папку",open_dir,"paper")
 
 func change_card(delta):
@@ -542,7 +547,7 @@ func change_card(delta):
 func open_dir():
 	OS.shell_open(ProjectSettings.globalize_path("user://"))
 
-func save_card():
+func save_card(share = false):
 	if saving:
 		return
 	saving = true
@@ -552,5 +557,8 @@ func save_card():
 	var path = ("res://builds/" if app.no_save else "user://") + filename
 	var image = postcard.get_texture().get_image()
 	var ok = image != null and image.save_png(path) == OK
+	var message = "Сохранено  ·  "+filename if ok else "Не удалось сохранить открытку"
+	if ok and AndroidCards.supported():
+		message = "Открытка сохранена в галерее" if AndroidCards.publish(path,share) else "Сохранено только внутри игры"
 	saving = false
-	app.toast("Сохранено  ·  "+filename if ok else "Не удалось сохранить открытку")
+	app.toast(message)

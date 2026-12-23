@@ -120,7 +120,7 @@ func button(parent,s,x,y,w,h,fn,kind = "gold",px = 46,icon = "",off = false):
 	var pad = 0
 	if icon:
 		var side = minf(h*0.63,px*1.52)
-		var tint = ink if icon in ["paw","back","gear","close","bowl","sound","mute","mail","hint","save","restart","check"] else Color.WHITE
+		var tint = ink if icon in ["paw","back","gear","close","bowl","sound","mute","mail","hint","save","share","restart","check"] else Color.WHITE
 		var ix = (w-side)*0.5
 		if str(s) != "":
 			pad = side + 10
