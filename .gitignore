@@ -1,0 +1,6 @@
+.godot/
+builds/*
+!builds/.gdignore
+*.keystore
+export_credentials.cfg
+android/build/
