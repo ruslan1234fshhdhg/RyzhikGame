@@ -1,6 +1,8 @@
 extends RefCounted
 
 const Game = preload("res://systems/game.gd")
+const PRICES = [60,45,95,50]
+const PACK_PRICES = [6,5,9,5]
 const CLOCK = 600000
 const MEAL = 28800000
 const TREAT = 900000
@@ -19,7 +21,7 @@ func fresh():
 		"day":"","daily":0,"claimed":"","wins":0,"streak":0,"flowers":0,"mega":0,"pets":0,
 		"prizes":{},"settings":{"audio":true},"bouquet":["t","y","p","b","t"],"attempts":{},
 		"seen":{},"decor":{},"week":-1,"season":0,"weekClaim":false,"result":null,"last":{},
-		"receipt":0}
+		"receipt":0,"today":{},"medals":{},"master_best":{},"chests":{},"master_stars":{},"order_done":false,"order_id":0,"ad_tools":0}
 
 func test_profile():
 	if not OS.is_debug_build():
@@ -40,6 +42,12 @@ func tick(ms = now(), date = Time.get_date_dict_from_system()):
 	var key = "%04d-%02d-%02d" % [date.year,date.month,date.day]
 	if key != p.day:
 		p.day = key
+		p.today = {}
+		p.order_done = false
+		p.ad_tools = 0
+		p.order_id = 2 + posmod(key.hash(),maxi(1,unlocked()-1))
+	elif not p.order_id:
+		p.order_id = 2
 		for task in TASKS:
 			p[task[1]] = 0
 		p.prizes = {}
@@ -66,18 +74,46 @@ func available(idx):
 func unlimited():
 	return infinite_lives or p.unlimited > now()
 
-func begin(id, origin = -1):
+func begin(id, origin = -1, master = false):
 	tick()
 	if p.round:
-		return p.round.id == id
+		return p.round.id == id and p.round.get("master",false) == master
+	if id < 1 or id > Game.LEVELS.size() or (master and not sandbox and not p.stars.has(id)):
+		return false
 	if not sandbox and id > unlocked() or not p.lives and not unlimited():
 		return false
 	if origin < 0:
 		origin = 1000 + id if sandbox else now() & 0xffffffff
 	p.attempts[id] = p.attempts.get(id,0) + 1
 	p.result = null
-	p.round = game.start(id,origin)
+	p.round = game.start(id,origin,master)
 	p.round.free = p.bond >= 5 and now() - p.fed < MEAL
+	return true
+
+# Дружеский код не выдаёт валюту и не открывает закрытые заказы.
+func challenge_code():
+	if not p.last or not p.result or p.last.id != p.result.id:
+		return ""
+	return "%d-%d-%d-%d" % [p.last.id,int(p.last.get("master",false)),p.last.origin,p.result.score]
+
+func challenge(code):
+	if p.round:
+		return false
+	var fields = code.strip_edges().split("-")
+	if fields.size()!=4:
+		return false
+	for field in fields:
+		if field.length()>10 or not field.is_valid_int() or field.begins_with("+"):
+			return false
+	var id = int(fields[0])
+	var master = fields[1]=="1"
+	var seed_value = int(fields[2])
+	var target = int(fields[3])
+	if fields[1] not in ["0","1"] or seed_value>0xffffffff or target<=0 or target>99999999:
+		return false
+	if not begin(id,seed_value,master):
+		return false
+	p.round.rival = target
 	return true
 
 func lose(ms = now()):
@@ -99,28 +135,43 @@ func win():
 		return null
 	var id = g.id
 	var s = game.stars(g)
-	var first = not p.stars.has(id)
-	var up = maxi(0,s - p.stars.get(id,0))
+	var master = g.get("master",false)
+	var ratings = p.master_stars if master else p.stars
+	var records = p.master_best if master else p.best
+	var first = not ratings.has(id)
+	var up = maxi(0,s - ratings.get(id,0))
 	var score = g.score + 500 * g.moves
-	p.best[id] = maxi(p.best.get(id,0),score)
-	p.stars[id] = maxi(p.stars.get(id,0),s)
-	var coins = 25 + 5*s if first else 10 + up*5
+	records[id] = maxi(records.get(id,0),score)
+	ratings[id] = maxi(ratings.get(id,0),s)
+	var key = id + (100 if master else 0)
+	var counted = not key in p.today
+	var coins = (45 if master else 25) + 5*s if first else (10 if counted else 0) + up*5
 	p.coins += coins
-	p.bond += 1
-	p.wins += 1
-	p.streak += 1
-	p.season += 1
-	if first and id % 4 == 0 and id <= 16:
+	var gems = 0
+	if counted:
+		p.today[key] = true
+		p.bond += 1
+		p.wins += 1
+		p.streak += 1
+		p.season += 1
+		if p.streak % 3 == 0:
+			gems += 3
+	if id == p.order_id and not p.order_done:
+		p.order_done = true
+		gems += 2
+	if first and master:
+		p.medals[id] = true
+		gems += 2
+	if first and not master and id % 4 == 0 and id <= 16:
 		p.stock[(id >> 2)-1] += 3
-	if p.streak % 3 == 0:
-		p.gems += 3
+	p.gems += gems
 	var flowers = ["t","y","b","p"]
 	var order = flowers.duplicate()
 	flowers.sort_custom(func(a,b): return g[a] > g[b] if g[a] != g[b] else order.find(a) < order.find(b))
 	p.bouquet = [flowers[1],flowers[0],flowers[2],flowers[0],flowers[1]]
 	p.last = g
 	p.round = null
-	p.result = {"id":id,"s":s,"coins":coins,"score":score,"up":up,"first":first,"moves":g.moves,"doubled":false}
+	p.result = {"id":id,"s":s,"coins":coins,"score":score,"up":up,"first":first,"moves":g.moves,"doubled":false,"master":master,"rival":g.get("rival",0),"gems":gems,"counted":counted}
 	return p.result
 
 func move(path, tool = ""):
@@ -181,12 +232,36 @@ func feed(special, ms = now()):
 		p.round.free = true
 	return true
 
-func buy_tool(idx):
-	if p.coins < 60 or not available(idx):
+func buy_tool(idx,pack = false):
+	if idx < 0 or idx >= 4 or not available(idx):
 		return false
-	p.coins -= 60
-	p.stock[idx] += 1
+	if pack:
+		if p.gems < PACK_PRICES[idx]:
+			return false
+		p.gems -= PACK_PRICES[idx]
+		p.stock[idx] += 3
+	else:
+		if p.coins < PRICES[idx]:
+			return false
+		p.coins -= PRICES[idx]
+		p.stock[idx] += 1
 	return true
+
+func chest(chapter):
+	if chapter < 1 or chapter > 4 or chapter in p.chests or total() < 12*chapter:
+		return false
+	p.chests[chapter] = true
+	p.stock[chapter-1] += 2
+	p.coins += 50
+	return true
+
+func has_reward():
+	if p.day != p.claimed or (p.season >= 10 and not p.weekClaim):
+		return true
+	for i in 4:
+		if (i not in p.prizes and p[TASKS[i][1]] >= TASKS[i][2]) or (i+1 not in p.chests and total() >= 12*(i+1)):
+			return true
+	return false
 
 func decorate(idx, choice):
 	var category = DECOR[idx]

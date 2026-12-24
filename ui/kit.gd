@@ -12,13 +12,52 @@ const PALETTE = {
 	"paper":["fff0d3","edc78d","d7a268","784323"],
 	"navy":["113b50","709094","082535","fff4d5"],
 	"grey":["57788d","99b9c9","34566a","deedf4"],
+	"plum":["844096","ffd080","4b2265","fff7ce"],
 	"active":["c4efd9","92dbba","71c7a2","106454"]
 }
 static var textures = {}
 
+const OBJECTS = ["vase","cracked","ribbon","ivy","frost","shards","can","sunlight","wool"]
+const CATS = ["watch","happy","sad","wink"]
+
+static func atlas(sheet,rect):
+	var region = AtlasTexture.new()
+	region.atlas = art(sheet)
+	region.region = rect
+	region.filter_clip = true
+	return region
+
+static func flower(c,stage):
+	var key = c+str(stage)
+	if not textures.has(key):
+		var row = "tybpwr".find(c)
+		var x = [14,235,449,662,891,1133]
+		var y = [2,225,442,656,882,1106,1350]
+		var i = clampi(stage,1,5)-1
+		var left = x[i]
+		var right = x[i+1]
+		if row == 0 and i == 2:
+			right = 674
+		if row == 0 and i == 3:
+			left = 674
+		textures[key] = atlas("garden",Rect2(left,y[row],right-left-2,y[row+1]-y[row]-2))
+	return textures[key]
+
 static func art(key):
 	if not key in textures:
-		var ext = ".png" if key in ["shop","winter","gift"] else ".svg"
+		if key in CATS:
+			var idx = CATS.find(key)
+			textures[key] = atlas("kitten",Rect2(idx%2*627,315*floori(idx/2.0)*2,623,620))
+			return textures[key]
+		if key in OBJECTS:
+			var idx = OBJECTS.find(key)
+			var col = idx%3
+			var row = floori(idx/3.0)
+			var x = [0,424,814,1254]
+			var y = [10,392,795,1218]
+			textures[key] = atlas("objects",Rect2(x[col],y[row],x[col+1]-x[col],y[row+1]-y[row]))
+			return textures[key]
+		var ext = ".png" if key in ["shop","winter","gift","garden","kitten","objects","meadow","trail"] else ".svg"
 		textures[key] = load("res://assets/textures/"+key+ext)
 	return textures[key]
 
@@ -68,6 +107,8 @@ func panel(parent,x,y,w,h,bg = "fff6df",edge = "ffd292",radius = 54,depth = 0,sh
 func picture(parent,key,x,y,w,h,tint = Color.WHITE):
 	var node = TextureRect.new()
 	node.texture = art(key)
+	if key in OBJECTS or key in CATS:
+		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	node.modulate = tint

@@ -22,7 +22,8 @@ try {
         node tests/compare.cjs
         if ($LASTEXITCODE) {throw 'Failed: compare.cjs'}
     }
-    $scenes = @('--fixed-fps','12','--quit-after','2300','--script','tests/scenes.gd')
+    Invoke-RyzhikTest 'master' @('--headless','--quit-after','4','--script','tests/master.gd') 'PASS master 2000'
+    $scenes = @('--fixed-fps','12','--quit-after','3400','--script','tests/scenes.gd')
     Invoke-RyzhikTest 'scenes' (@('--headless') + $scenes) 'PASS all 20 levels'
     if ($Graphics) {
         Invoke-RyzhikTest 'graphics' (@('--audio-driver','Dummy') + $scenes) 'PASS all 20 levels'

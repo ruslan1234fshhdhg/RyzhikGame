@@ -4,6 +4,8 @@ const Kit = preload("res://ui/kit.gd")
 signal changed(path, guide)
 signal submitted(path)
 signal finished
+signal bonus(remaining,score)
+signal bloom
 signal tone(notes)
 var game
 var g
@@ -21,6 +23,19 @@ var time = 0.0
 var starts = {}
 var particles = []
 var fall_at = 0.0
+var assisted = true
+var marks = false
+var relaxed = false
+var focus_cells = {}
+var lesson = false
+var teach = false
+var finish_at = 0.0
+var bonus_count = 0
+var targets = []
+var wave_gap = 0.16
+var tip_id = -1
+var highlight = -1
+var highlight_at = 0.0
 
 func setup(engine, state):
 	game = engine
@@ -40,16 +55,27 @@ func pick(pt):
 func cancel():
 	pointer = -2
 	guide = false
+	lesson = false
+	focus_cells.clear()
 	path = []
 	idle = 0
 	changed.emit(path,false)
 	queue_redraw()
 
-func hint():
+func hint(full = true):
 	if result or pointer != -2 or not g.moves:
 		return
 	tool = ""
-	path = [11,21,32,41,51] if g.id == 1 and not g.turn else game.hint(g)
+	lesson = not g.log and g.id in [1,15] and not g.get("master",false)
+	if lesson:
+		path = [11,21,32,41,51] if g.id == 1 else [1,11,21,31,41,51,61]
+		if not game.valid(g,path):
+			lesson = false
+	if not lesson:
+		path = game.hint(g)
+		lesson = teach and not g.log
+		if not full and not lesson:
+			path = path.slice(0,3)
 	guide = true
 	changed.emit(path,true)
 	queue_redraw()
@@ -83,6 +109,9 @@ func slide(pt, index):
 		var updated = game.extend(g,path,i)
 		if updated.size() != path.size():
 			path = updated
+			highlight = i
+			highlight_at = elapsed
+			focus_cells = game.radius_cells(g,path[-1],game.power(g,path)) if path.size()>=3 else {}
 			changed.emit(path,false)
 			tone.emit([330*pow(1.09,mini(15,path.size()))])
 			queue_redraw()
@@ -121,6 +150,12 @@ func _gui_input(event):
 
 func animate(r,tip):
 	result = r
+	tip_id = tip
+	focus_cells.clear()
+	lesson = false
+	guide = false
+	bonus_count = 0
+	targets = []
 	tool = ""
 	pointer = -2
 	path = []
@@ -129,32 +164,52 @@ func animate(r,tip):
 	particles = []
 	for n in r.waves.size():
 		for i in r.waves[n]:
-			starts[i] = n*0.105
+			starts[i] = n*wave_gap + minf(0.13,point(i).distance_to(point(tip))*0.00015)
+			if not relaxed:
+				burst(point(i),4,0.68,Color("fff1a6"),starts[i])
 	for i in r.affected:
 		if (i in g.block and not i in r.g.block) or (i in g.ice and not i in r.g.ice) or (i in g.weed and not i in r.g.weed):
 			starts[i] = starts.get(i,0.0)
 			burst(point(i),7,0.65,Color("c4f6ff") if i in g.ice else Color("ffb778"))
 	burst(point(tip),48 if r.mega else 17,1.9 if r.mega else 1.0,Color("ffe07b"))
-	fall_at = r.waves.size()*0.105 + (0.44 if r.mega else 0.25)
-	tone.emit([523,659,784] if r.mega else [523,659])
+	fall_at = r.waves.size()*wave_gap + (0.55 if r.mega else 0.41)
+	finish_at = fall_at + 0.43
+	if r.win and r.g.moves:
+		for i in geo.ids:
+			if game.color(r.g,i):
+				targets.append(i)
+		if targets.is_empty():
+			targets.append(tip)
+	bloom.emit()
 	queue_redraw()
 
-func burst(pos,n,factor,tint):
+func burst(pos,n,factor,tint,delay = 0.0):
+	if relaxed:
+		n = mini(3,n)
 	for k in n:
 		var color = [tint,Color("ffe9ab"),Color("ff98ae"),Color("fffadb")][k%4]
 		var offset = Vector2.from_angle(k*2.4)*factor*(95+(k*37)%201)
-		particles.append([pos,offset,color,k%3])
+		particles.append([pos,offset,color,k%3,delay])
 
 func _process(delta):
 	if not g or paused:
 		return
 	elapsed += delta
 	if result:
-		var wave = int(time/0.105)
-		time += delta
-		if int(time/0.105) > wave and wave+1 < result.waves.size():
-			tone.emit([588+wave*65,724+wave*65])
-		if time >= fall_at+0.38:
+		var wave = int(time/wave_gap)
+		time += delta*(2.5 if relaxed else 1.0)
+		if int(time/wave_gap) > wave and wave+1 < result.waves.size():
+			tone.emit([588+wave*65])
+		if time >= finish_at:
+			if targets and bonus_count < result.g.moves:
+				var count = mini(result.g.moves,1+floori((time-finish_at)/bonus_delay()))
+				while bonus_count < count:
+					burst(point(bonus_target(bonus_count)),10,0.95,Color("ffde54"),time)
+					bonus_count += 1
+				bonus.emit(result.g.moves-bonus_count,result.g.score+500*bonus_count)
+			if targets and time < finish_at + bonus_delay()*(result.g.moves-1)+0.58:
+				queue_redraw()
+				return
 			g = result.g
 			result = null
 			idle = 0.0
@@ -164,8 +219,17 @@ func _process(delta):
 		queue_redraw()
 	elif not tool and pointer == -2:
 		idle += delta
-		if idle > (0.35 if g.id == 1 else 6.5):
-			hint()
+		if not g.log and (teach or (g.id in [1,15] and not g.get("master",false))):
+			if idle > 0.22:
+				hint()
+		elif assisted and idle > 9.0:
+			hint(false)
+
+func bonus_delay():
+	return minf(0.24,1.65/maxi(1,result.g.moves))
+
+func bonus_target(index):
+	return targets[(index*11+g.id)%targets.size()]
 
 func icon(key, pos, side, tint = Color.WHITE):
 	draw_texture_rect(Kit.art(key),Rect2(pos-Vector2.ONE*side*0.5,Vector2.ONE*side),false,tint)
@@ -183,97 +247,166 @@ func _draw():
 	var falling = result != null and time >= fall_at
 	var state = result.g if falling else g
 	var selected = PackedVector2Array()
-	var pulse = sin(elapsed*5.0)
+	var pulse = sin(elapsed*5.0) if not relaxed else 0.0
 	for i in geo.ids:
 		var pos = point(i)
-		var poly = hex(pos,94)
-		draw_colored_polygon(poly,Color("4793ac") if i in state.ice else Color("082f3bc4"))
-		draw_polyline(poly,Color("a7eceb") if i in state.ice else Color("80bda75f"),4,true)
+		draw_circle(pos+Vector2(0,6),84,Color("22472d19"),true,-1,true)
+		if i in state.ice:
+			draw_colored_polygon(hex(pos,96),Color("2a9cea"))
+			draw_polyline(hex(pos,96),Color("d4faff"),6,true)
 		if i in state.weed:
-			draw_circle(pos,73,Color("356c1a"))
-			for k in 12:
-				var a = k*PI/6
-				draw_arc(pos,69,a,a+0.38,6,Color("9fe646"),16,true)
+			draw_circle(pos,87,Color("315531"))
+		if i in focus_cells and not i in path:
+			draw_circle(pos,83,Color("ffdb5766"))
+			draw_arc(pos,81,0,TAU,40,Color("fff5be"),5,true)
+		if tool == "sun" and i in state.ice:
+			draw_arc(pos,89,0,TAU,40,Color("fff28b"),9,true)
+		if game.spec(g).mode=="drop" and i == geo.cols[int(i/10.0)][-1] and int(i/10.0) in game.spec(g).target:
+			draw_polyline(PackedVector2Array([pos+Vector2(-28,75),pos+Vector2(0,95),pos+Vector2(28,75)]),Color("fff9bc"),10,true)
 	for i in path:
 		var pos = point(i)
 		selected.append(pos)
-		var intensity = 0.53 + 0.25*pulse if guide else 1.0
-		draw_circle(pos,88,Color(1,0.78,0.12,intensity*0.23))
-		draw_circle(pos,76,Color(1,0.93,0.53,intensity))
-		draw_arc(pos,77,0,TAU,48,Color(1,0.88,0.33,intensity),6,true)
+		var intensity = 0.78 + 0.19*pulse if guide else 1.0
+		draw_circle(pos,99,Color(1,0.78,0.12,intensity*0.35))
+		draw_circle(pos,84,Color(1,0.87,0.3,intensity))
+		draw_arc(pos,83,0,TAU,48,Color(1,1,0.8,intensity),8,true)
 	if selected.size() >= 2:
-		for pair in [[53,"ffac2249"],[35,"ffd543"],[18,"fff9b4"]]:
+		for pair in [[67,"f9972666"],[44,"ffd543"],[22,"fff9b4"]]:
 			draw_polyline(selected,Color(pair[1]),pair[0],true)
-	var mega = path and not guide and game.power(g,path) >= 15
+	if path and not guide:
+		var tip = point(path[-1])
+		draw_arc(tip,98+5*pulse,0,TAU,56,Color("fffebb"),7,true)
+		for n in 3:
+			icon("spark",tip+Vector2.from_angle(elapsed*2+n*TAU/3)*91,38)
+	var priority = []
 	for i in geo.ids:
-		var pos = point(i)
-		var scale_factor = 1.0
-		var alpha = 1.0
-		if i in path:
-			scale_factor = (1.09 if guide else 1.18)+0.05*pulse
-			if mega:
-				pos.x += sin(elapsed*40+i)*6
-		if falling:
-			var progress = clampf((time-fall_at)/0.36,0,1)
-			if i in result.falling:
-				pos.y -= 174*result.falling[i]*pow(1-progress,3)
-				pos.y += sin(progress*PI)*18
-				alpha = minf(1,progress*3)
-			elif game.color(state,i) and game.color(g,i) and state.tiles[i].s > g.tiles[i].s:
-				var ratio = (26.0+5*g.tiles[i].s)/(26.0+5*state.tiles[i].s)
-				scale_factor = lerpf(ratio,1.0,progress)+sin(progress*PI)*0.13
-		elif result and i in starts:
-			var progress = clampf((time-starts[i])/0.31,0,1)
-			scale_factor = 1+0.62*sin(progress*PI)-progress*progress
-			alpha = 1-progress*progress
-		if alpha > 0.01:
-			face(state,i,pos,scale_factor,alpha)
+		if i in path or (result and i in starts and not falling):
+			priority.append(i)
+		else:
+			tile(state,i,falling,pulse)
+	for i in priority:
+		tile(state,i,falling,pulse)
+	if guide and lesson and not relaxed:
+		var t = fposmod(elapsed*1.95,path.size()+1.0)
+		var n = mini(path.size()-1,floori(t))
+		var pos = point(path[n]).lerp(point(path[mini(n+1,path.size()-1)]),t-n)
+		draw_circle(pos,28,Color("fff9dcaa"))
+		icon("paw",pos+Vector2(10,65),107,Color("77371a"))
+		icon("paw",pos+Vector2(10,60),98,Color("fff6df"))
 	if result:
-		var t = minf(1,time/0.67)
-		for p in particles:
-			var pos = p[0]+p[1]*(1-pow(1-t,2))+Vector2.DOWN*110*t*t
-			var tint = Color(p[2],1-t*t)
-			if p[3]:
-				draw_set_transform(pos,t*8+p[1].angle(),Vector2(1,1.9))
-				draw_circle(Vector2.ZERO,11,tint,true,-1,true)
-				draw_set_transform(Vector2.ZERO)
-			else:
-				draw_circle(pos,34,Color(1,0.95,0.4,(1-t)*0.3))
-				icon("spark",pos,52,tint)
-		if result.mega:
-			draw_arc(particles[-1][0],510*t,0,TAU,80,Color(1,0.9,0.43,1-t),16,true)
+		effects()
 
-func face(state,i,pos,factor,alpha):
+func tile(state,i,falling,pulse):
+	var pos = point(i)
+	var factor = 1.0
+	var alpha = 1.0
+	var opening = 0
+	if i in path:
+		factor = (1.05 if guide else 1.12)+0.04*pulse
+		if i == highlight:
+			factor += 0.16*maxf(0,1-(elapsed-highlight_at)*5)
+	elif lesson or (tool=="sun" and i not in state.ice):
+		alpha = 0.44
+	if falling:
+		var progress = clampf((time-fall_at)/0.42,0,1)
+		if i in result.falling:
+			var distance = result.falling[i]
+			pos.y -= 174*distance*pow(1-progress,2.4)
+			pos.y += sin(progress*PI)*18
+			alpha = clampf(1.0-(point(i).y-pos.y)/350.0,0,1)
+		elif game.color(state,i) and game.color(g,i) and state.tiles[i].s > g.tiles[i].s:
+			factor = 0.84+0.16*progress+sin(progress*PI)*0.20
+		if bonus_count > 0 and not relaxed:
+			for n in range(maxi(0,bonus_count-6),bonus_count):
+				if bonus_target(n)==i:
+					var f = clampf((time-finish_at-n*bonus_delay())/0.55,0,1)
+					factor += 0.58*sin(f*PI)
+					opening = 5 if f<0.92 else 0
+	elif result and i in starts:
+		var progress = clampf((time-starts[i])/0.47,0,1)
+		factor = 1+(0.22 if relaxed else (1.12 if i==tip_id else 0.62))*sin(progress*PI)-progress*progress
+		alpha = 1-progress*progress
+		opening = mini(5,1+int(progress*14))
+		draw_circle(pos,111*factor,Color(1,0.95,0.53,0.48*sin(progress*PI)))
+	elif result and i in result.affected and i in g.block and not relaxed:
+		pos.x += sin(time*54)*maxf(0,1-time*3)*12
+	if alpha > 0.01:
+		face(state,i,pos,factor,alpha,opening)
+	if i in state.ice:
+		draw_set_transform(point(i),PI*0.5)
+		icon("shards" if state.ice[i]==1 else "frost",Vector2.ZERO,210,Color(1,1,1,0.56))
+		draw_set_transform(Vector2.ZERO)
+	if i in state.weed:
+		icon("ivy",point(i),190,Color(1,1,1,0.9))
+	if marks and not result and game.color(state,i):
+		var tag = pos+Vector2(40,39)
+		draw_circle(tag,25,Color("173950",alpha))
+		draw_string(Kit.BODY,tag+Vector2(-28,14),str(state.tiles[i].s),HORIZONTAL_ALIGNMENT_CENTER,56,39,Color(1,1,1,alpha))
+
+func effects():
+	if time < 0.78 and not relaxed:
+		var amount = time/0.78
+		for i in result.affected:
+			if not i in g.block or not "c" in g.block[i]:
+				continue
+			var hp = result.g.block.get(i,{}).get("hp",0)
+			var delta = g.block[i].hp - hp
+			if delta <= 0:
+				continue
+			var pos = point(i)+Vector2(-78,-36-89*amount)
+			var text = "−"+str(delta)
+			draw_string_outline(Kit.BODY,pos,text,HORIZONTAL_ALIGNMENT_CENTER,156,56,13,Color("521635",1-amount*amount))
+			draw_string(Kit.BODY,pos,text,HORIZONTAL_ALIGNMENT_CENTER,156,56,Color("fff698",1-amount*amount))
+	for p in particles:
+		var t = (time-p[4])/0.67
+		if t < 0 or t > 1:
+			continue
+		var pos = p[0]+p[1]*(1-pow(1-t,2))+Vector2.DOWN*110*t*t
+		var tint = Color(p[2],1-t*t)
+		if p[3]:
+			draw_set_transform(pos,t*8+p[1].angle(),Vector2(1,1.9))
+			draw_circle(Vector2.ZERO,11,tint,true,-1,true)
+			draw_set_transform(Vector2.ZERO)
+		else:
+			draw_circle(pos,34,Color(1,0.95,0.4,(1-t)*0.3))
+			icon("spark",pos,52,tint)
+	if result.force >= 10 and time<0.65 and not relaxed:
+		var t = time/0.65
+		draw_arc(point(tip_id),(520 if result.mega else 286)*t,0,TAU,80,Color(1,0.95,0.49,1-t),16,true)
+	for n in range(maxi(0,bonus_count-6),bonus_count):
+		var t = clampf((time-finish_at-n*bonus_delay())/0.57,0,1)
+		var pos = point(bonus_target(n))
+		var origin = Vector2(clampf(pos.x,111,969)-108,pos.y-95*t)
+		draw_string_outline(Kit.BODY,origin,"+500",HORIZONTAL_ALIGNMENT_CENTER,216,64,13,Color("51331e",1-t*t))
+		draw_string(Kit.BODY,origin,"+500",HORIZONTAL_ALIGNMENT_CENTER,216,64,Color("fff697",1-t*t))
+
+func face(state,i,pos,factor,alpha,opening):
 	var tint = Color(1,1,1,alpha)
 	if i in state.block:
 		var b = state.block[i]
 		if b.has("c"):
-			draw_circle(pos,80*factor,Color("ffda82",alpha))
-			draw_circle(pos,74*factor,Color("288452",alpha))
-			icon(b.c,pos,154*factor,tint)
-			var font_size = maxi(1,int(63*factor))
-			var origin = pos+Vector2(-94,23*factor)
-			draw_string_outline(Kit.BODY,origin,str(b.hp),HORIZONTAL_ALIGNMENT_CENTER,188,font_size,16,Color("44263d",alpha))
+			draw_circle(pos,86*factor,Color("ffda82",alpha))
+			draw_circle(pos,79*factor,Color("245138",alpha))
+			flower(b.c,5,pos,172*factor,tint)
+			var font_size = maxi(1,int(66*factor))
+			var origin = pos+Vector2(-94,26*factor)
+			draw_string_outline(Kit.BODY,origin,str(b.hp),HORIZONTAL_ALIGNMENT_CENTER,188,font_size,17,Color("44263d",alpha))
 			draw_string(Kit.BODY,origin,str(b.hp),HORIZONTAL_ALIGNMENT_CENTER,188,font_size,tint)
 		else:
-			icon("pot"+str(b.hp),pos,186*factor,tint)
+			icon("cracked" if b.hp==1 else "vase",pos,181*factor,tint)
 	elif state.tiles[i].has("parcel"):
-		icon("bow",pos,187*factor,tint)
+		icon("ribbon",pos,156*factor,tint)
 	else:
 		var f = state.tiles[i]
-		var side = (26 + f.s*5)*3*factor
+		var side = (133+f.s*9)*factor
 		if f.s >= 4:
-			draw_circle(pos,69*factor,Color(1,0.83,0.37,0.23*alpha))
-			draw_arc(pos,71*factor,0,TAU,40,Color(1,0.92,0.6,alpha*0.7),3,true)
-		icon(f.c,pos+Vector2(0,8),side,Color(0,0.08,0.1,alpha*0.44))
-		icon(f.c,pos,side,tint)
-		if f.s < 3:
-			icon("leaf",pos,173*factor,tint)
-	if i in state.ice:
-		var edge = hex(point(i),85)
-		draw_colored_polygon(edge,Color(0.55,0.9,1,0.20*alpha))
-		draw_polyline(edge,Color("d9ffff",alpha),5,true)
-		var center = point(i)
-		var crack = [Vector2(30,72),Vector2(9,45),Vector2(21,27),Vector2(3,9)] if state.ice[i] == 1 else [Vector2(3,66),Vector2(36,66),Vector2(63,18)]
-		draw_polyline(PackedVector2Array([center+Vector2(-66,-12),center+Vector2(-39,-60),center+Vector2(9,-60)]),tint,6,true)
-		draw_polyline(PackedVector2Array(crack.map(func(v):return v+center)),tint,6,true)
+			draw_circle(pos,84*factor,Color(1,0.83,0.37,0.28*alpha))
+			if f.s == 5:
+				draw_arc(pos,81*factor,0,TAU,40,Color("fff8b6",alpha),5,true)
+		flower(f.c,maxi(f.s,opening),pos,side,tint)
+
+func flower(c,stage,pos,side,tint):
+	var texture = Kit.flower(c,stage)
+	var rect = Rect2(pos-Vector2.ONE*side*0.5,Vector2.ONE*side)
+	draw_texture_rect(texture,Rect2(rect.position+Vector2(0,10),rect.size),false,Color(0.06,0.12,0.08,tint.a*0.45))
+	draw_texture_rect(texture,rect,false,tint)

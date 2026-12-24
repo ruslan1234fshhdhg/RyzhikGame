@@ -1,0 +1,27 @@
+# Иллюстрации 0.4.0
+
+Встроенный ImageGen. Файлы лежат в assets/textures. Исходные SVG и PNG из архива оставлены в проекте. Для kitten.png использована собственная иллюстрация shop.png. На поле применяются первые четыре ряда garden.png, остальные два зарезервированы. Атлас читается по областям через ui/kit.gd.
+
+## garden.png
+
+A perfectly regular rectangular GAME SPRITE SHEET. Exactly 5 columns by 6 rows, 30 independent detailed flower icons on pure transparent background, portrait aspect ratio 5:6. No borders, no labels. Equidistant evenly aligned invisible square cells with generous clear margins. Each row is a flower growing left to right, 5 distinct silhouettes. Column 1 a tightly closed plump colorful bud, 2 barely opening, 3 half open, 4 open, 5 spectacular open bloom viewed from above. Each icon is a compact vibrant round flower head with two small lush green basal leaves, NO stems. Fill 85 percent of each square. Cozy polished mobile puzzle art. Very saturated luminous candy colors, beautifully painted plump sculpted layered petals, velvet occlusion and warm sunlit highlights with subtle rim light, tactile, readable at 50px. Row 1 scarlet red tulips. Row 2 golden yellow sunflowers with warm dark brown center. Row 3 vivid azure BLUE cornflowers with pointed petals. Row 4 bubblegum PINK cherry blossoms with five heart shaped petals. Row 5 pure snowy white daisies with gold center. Row 6 rich PURPLE clover pompom flowers. Keep strict horizontal rows and vertical columns. No cast shadows, no backgrounds, no additional elements.
+
+## objects.png
+
+Production quality polished casual mobile flower puzzle game ICON SPRITE SHEET. Exactly 3 rows of 3 game sprites, square image, aligned to equal invisible square cells with generous transparent margins between sprites. No grid lines, no background. Row 1: a small intact orange terracotta flowerpot with leaf relief, same pot cracked with a chip missing, a big shiny coral red satin ribbon bow. Row 2: a thick wreath of lush twisting dark green ivy leaves with hollow transparent center, a translucent icy BLUE glass hexagonal frozen tile with frosty edges and transparent center, a cracked version of same ice tile. Row 3: a cute sky blue gardener's watering can, a bright golden sun with stylized sunbeams, a rich purple ball of yarn with tail. Compact silhouettes, no stems. Beautifully sculpted shapes with warm sunlit highlights and contact shadows, richly saturated juicy colorful, rounded hand-painted 3D illustration, very readable at thumbnail. All nine objects fully isolated on TRANSPARENT background. No text or numbers or badges.
+
+## meadow.png
+
+Vertical 9:19 full bleed original background painting for a cozy mobile flower puzzle game. Clear, quiet unobstructed empty fresh meadow of smooth rich grassy jade green moss seen straight down from above. Large subtle diffused golden minty sunlight gradient in center. Keep entire middle 89% empty peaceful smooth green with barely visible painterly grass texture. Charming little decorative details only along very outer edges: soft overlapping rounded leaves and tiny daisies, little patches of melting snow and crocuses, dewdrops. Top 12 percent has glimpse of warm wooden garden fence, bottom 12 percent a little ginger cat's pawprint trail in the grass and a vintage copper watering can on its side. Hand-painted rich volumetric painterly casual game art, softly sculpted, vibrant spring, magical. No text no grid no interface, no cat.
+
+## trail.png
+
+Tall 1:3 aspect ratio full bleed beautiful hand-painted casual mobile game level map background for a cozy kitten flower shop game, vertical scrolling, viewed from high overhead like miniature isometric landscape. Seasons blend from snowy winter at the very bottom, glittering melting snow and a tiny creek in lower middle, first spring blossoms in upper middle, lush magical sunlit pink cherry blossom garden at very top. Ginger flower shop with teal roof at top left nestled in flowering trees. Lanterns and snowed-in cottages with golden windows on bottom sides, pine trees, trails of little cat pawprints, golden sunlight from upper left, sculpted rounded shapes, warm vibrant painterly 3D fairy tale children's book. Keep central 45% of width clear meadow all way down where my own path will go. Concentrate lovely detailed tiny story vignettes along edges. No road or path, no UI, no lettering or labels, no numbers no dots no levels, no characters, no sky.
+
+## kitten.png
+
+Use attached reference for the exact identity and rendering of my ginger kitten. Create a 2 by 2 square SPRITE SHEET with exactly FOUR SEPARATE transparent isolated portraits of that same kitten looking over an invisible ledge. Head with ears plus both tiny white front paws visible, no other body, NOTHING ELSE, no props, no ledge or bowl. Each equal quadrant contains one complete centered portrait, evenly aligned at 25% and 75% of canvas, each portrait fills 84% of its quadrant, generous transparent space between and around. Top left calm alert face. Top right VERY happy, smiling mouth open in delight, waving paw. Bottom left concerned sympathetic little sad face ears down slightly, eyes glistening. Bottom right winking playfully, one paw up. Match its vivid GREEN irises, nose markings and white muzzle exactly. No backgrounds, lettering or dividers.
+
+## Звуки
+
+Встроенный Sound создал два игровых эффекта assets/audio/mew.wav и assets/audio/bloom.wav. Служебные файлы продолжения находятся в исключённом из экспорта и Git каталоге builds.

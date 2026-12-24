@@ -1,5 +1,23 @@
 extends Node
 
+const MEW = preload("res://assets/audio/mew.wav")
+const BLOOM = preload("res://assets/audio/bloom.wav")
+var next_mew = 0
+
+func effect(kitten = false):
+	if not enabled or DisplayServer.get_name() == "headless":
+		return
+	if kitten:
+		if Time.get_ticks_msec() < next_mew:
+			return
+		next_mew = Time.get_ticks_msec()+1500
+	var player = AudioStreamPlayer.new()
+	add_child(player)
+	player.stream = MEW if kitten else BLOOM
+	player.volume_db = -9 if kitten else -6
+	player.finished.connect(player.queue_free)
+	player.play()
+
 var tones = {}
 var enabled = true
 

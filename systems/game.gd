@@ -4,13 +4,15 @@ const Catalog = preload("res://levels/catalog.gd")
 const LEVELS = Catalog.LEVELS
 const TOOLS = ["paw", "water", "line", "sun"]
 var layouts = {}
+var garden = preload("res://levels/garden.gd").build(LEVELS)
 
 func spec(g):
-	return LEVELS[g.id - 1]
+	return (garden if g.get("master",false) else LEVELS)[g.id - 1]
 
 func geo(g):
-	if layouts.has(g.id):
-		return layouts[g.id]
+	var key = g.id + (1000 if g.get("master",false) else 0)
+	if layouts.has(key):
+		return layouts[key]
 	var layout = {"ids": [], "cols": [], "pos": {}, "near": {}}
 	var shape = spec(g).shape
 	for c in shape.length():
@@ -18,6 +20,8 @@ func geo(g):
 		var height = int(shape[c])
 		for r in height:
 			var i = 10 * c + r
+			if i in spec(g).get("holes",[]):
+				continue
 			col.append(i)
 			layout.ids.append(i)
 			layout.pos[i] = Vector2(30 + 50 * c, 235 + 58 * (r - (height - 1) * 0.5))
@@ -27,7 +31,7 @@ func geo(g):
 		for j in layout.ids:
 			if j != i and layout.pos[i].distance_to(layout.pos[j]) < 59:
 				layout.near[i].append(j)
-	layouts[g.id] = layout
+	layouts[key] = layout
 	return layout
 
 # Двоичный генератор MVP. Порядок обхода клеток влияет на повторы.
@@ -39,11 +43,13 @@ func flower(g):
 	var color = "tybp"[roll(g, 3 if g.id < 4 else 4)]
 	return {"c": color, "s": 1 + roll(g, 3)}
 
-func start(id, origin):
-	var l = LEVELS[id - 1]
+func start(id, origin, master = false):
+	var l = (garden if master else LEVELS)[id - 1]
 	var g = {"id":id, "origin":origin, "seed":origin, "moves":l.moves, "score":0,
 		"turn":0, "mega":0, "t":0, "p":0, "b":0, "y":0, "block":{}, "ice":{},
 		"weed":{}, "tiles":{}, "delivered":0, "log":[], "extra":false, "free":false}
+	if master:
+		g.master = true
 	var layout = geo(g)
 	for i in layout.ids:
 		g.tiles[i] = flower(g)
@@ -175,6 +181,17 @@ func hint(g):
 			if j in g.ice or j in g.weed or j in g.block or g.tiles[j].has("parcel"):
 				w += 2
 		weights[i] = w
+	if g.get("master",false) and spec(g).mode=="drop":
+		for col in layout.cols:
+			var below = false
+			for i in col:
+				if below:
+					weights[i] += 9
+					if i in g.block:
+						for j in layout.near[i]:
+							weights[j] += 4
+				elif g.tiles.get(i,{}).has("parcel"):
+					below = true
 	for path in options(g):
 		var c = g.tiles[path[0]].c
 		while path.size() < 9 and path[-1] in g.tiles:
@@ -229,6 +246,9 @@ func settle(g):
 	for col in geo(g).cols:
 		var run = []
 		for i in col:
+			if run and i != run[-1]+1:
+				pour(g,run,col[-1],falling)
+				run = []
 			if i in g.block:
 				pour(g,run,col[-1],falling)
 				run = []
@@ -253,6 +273,18 @@ func hit(g, i, damage, pending):
 			g.score += 700 if b.has("c") else 200
 			if b.has("c"):
 				pending[i] = true
+
+func radius_cells(g,tip,force):
+	var cells = {}
+	var near = geo(g).near
+	if force >= 10:
+		for i in near[tip]:
+			cells[i] = true
+		if force >= 15:
+			for i in near[tip]:
+				for j in near[i]:
+					cells[j] = true
+	return cells
 
 func turn(before, path, tool = ""):
 	if before.moves <= 0 or not left(before) or not path is Array or not path:
@@ -291,13 +323,7 @@ func turn(before, path, tool = ""):
 			if g.block.get(tip,{}).has("c"):
 				hit(g,tip,force,pending)
 				affected[tip] = true
-			if force >= 10:
-				for i in near[tip]:
-					front[i] = true
-			if mega:
-				for i in near[tip]:
-					for j in near[i]:
-						front[j] = true
+			front.merge(radius_cells(g,tip,force))
 		"line":
 			for j in layout.ids:
 				if absf(layout.pos[j].y - layout.pos[tip].y) < 31:

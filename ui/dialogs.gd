@@ -95,6 +95,11 @@ func portrait(key = "gift"):
 	picture(frame,key,0,0,258,258)
 	y += 275
 
+func cat(key):
+	var node = picture(body,key,293,y,276,268)
+	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	y += 276
+
 func balance():
 	picture(body,"coin",123,y,73,73)
 	label(body,p.coins,200,y,194,74,50)
@@ -114,23 +119,41 @@ func build():
 		"level":
 			var g = p.round if p.round and p.round.id == arg else app.game.start(arg,1)
 			title = app.game.spec(g).title
-			portrait()
+			cat("wink" if arg in p.stars else "watch")
 			heading(app.mission(g))
-			text_line("Уровень %d   ·   Ходов %d" % [arg,g.moves],75)
-			if arg in p.best:
-				text_line("Рекорд  "+str(p.best[arg]),75)
-			action("Продолжить" if g == p.round else "Играть",app.begin.bind(arg),"gold",false,"paw")
+			text_line(("Мастер %d   ·   Ходов %d" if g.get("master",false) else "Уровень %d   ·   Ходов %d") % [arg,g.moves],75)
+			var records = p.master_best if g.get("master",false) else p.best
+			if arg in records:
+				text_line("Рекорд  "+str(records[arg]),75)
+			if g == p.round:
+				action("Продолжить"+("  ·  Мастер" if g.get("master",false) else ""),app.play,"gold",false,"paw")
+			else:
+				action("Играть",app.begin.bind(arg),"gold",false,"paw")
+				if arg in p.stars or profile.sandbox:
+					var trial = app.game.start(arg,1,true)
+					text_line("Сложная клумба  ·  Ходов %d\n%s" % [trial.moves,app.mission(trial)],132,41)
+					if arg in p.master_best:
+						text_line("Мастер  ·  рекорд "+str(p.master_best[arg])+"  ·  звёзд "+str(p.master_stars[arg]),76,39)
+					action("Мастер"+("  ·  +2 кристалла" if not arg in p.medals else ""),app.begin.bind(arg,-1,true),"plum",false,"star")
+				else:
+					text_line("После победы откроется испытание мастера",132,39)
 		"mission":
 			title = app.mission(p.round)
-			portrait()
+			cat("watch")
+			for i in 5:
+				picture(body,"t",37+161*i,y,136,136).texture = flower("t",i+1)
+				label(body,i+1,36+161*i,y+129,136,63,41)
+			y += 204
+			text_line("Сложи силу цветов. От 10 — взрыв, от 15 — мегацветение.",127,40)
 			text_line(app.tip(p.round),189)
 			var ts = app.game.spec(p.round).thresholds
 			text_line("Пороги звёзд\n%d   /   %d   /   %d" % ts,136,42)
+			action("Попробовать",app.dismiss)
 			action("Показать цепочку",reveal,"mint",false,"hint")
 		"replace":
 			title = "Сменить заказ?"
 			text_line("Прежняя попытка завершится." + ("" if profile.unlimited() else " Ты потеряешь жизнь."),160)
-			action("Сменить заказ",app.retry.bind(arg))
+			action("Сменить заказ",app.retry.bind(arg[0],arg[1]))
 			action("Продолжить прежний",app.play,"mint")
 		"win": victory()
 		"lost": defeat()
@@ -138,8 +161,12 @@ func build():
 			title = app.TOOLS[arg]
 			text_line(app.INFO[arg],157)
 			if profile.available(arg):
-				action("Купить за 60 монет",purchase_tool.bind(arg),"gold",p.coins<60,"coin")
-				action("Получить  ·  тест рекламы",go("ad","tool"+str(arg)),"mint")
+				balance()
+				action("Купить за %d монет" % profile.PRICES[arg],purchase_tool.bind(arg),"gold",p.coins<profile.PRICES[arg],"coin")
+				action("Три за %d крист." % profile.PACK_PRICES[arg],purchase_tool.bind(arg,true),"plum",p.gems<profile.PACK_PRICES[arg],"gem")
+				action("Получить  ·  тест рекламы",go("ad","tool"+str(arg)),"mint",not profile.sandbox and p.ad_tools>=3)
+				text_line("Усилителей за рекламу сегодня  ·  %d / 3" % p.ad_tools if not profile.sandbox else "В тестовом профиле нет лимита просмотров.",107,37)
+				action("Магазин",go("market"),"paper")
 			else:
 				text_line("Откроется после уровня %d" % ((arg+1)*4),107)
 		"feed": feed()
@@ -153,6 +180,23 @@ func build():
 			action("Заполнить за 12 кристаллов",refill,"gold",p.lives>=5 or p.gems<12,"gem")
 			action("+1 жизнь  ·  тест рекламы",go("ad","life"),"mint",p.lives>=5,"heart")
 			action("В лавку" if p.name else "К окну",app.home if p.name else app.intro,"paper")
+		"friends":
+			title = "Вызов другу"
+			text_line("Сравните очки на одинаковом поле. Каждый играет со своими усилителями и жизнями.",178,42)
+			var code = profile.challenge_code()
+			if code:
+				heading("Твой код")
+				var mine = field(body,code,"",36,6,y,846)
+				mine.editable = false
+				mine.add_theme_stylebox_override("read_only",style("fffdf5","cf9967",30))
+				mine.add_theme_color_override("font_uneditable_color",INK)
+				y += 132
+				action("Скопировать код",copy.bind(mine),"mint",false,"mail")
+			heading("Код друга")
+			recipient = field(body,"","Вставь код",36,6,y,846)
+			y += 136
+			action("Принять вызов",accept_challenge,"gold",p.round!=null)
+			text_line("Сначала заверши текущий заказ." if p.round else "Подойдут только открытые у тебя заказы.",125,39)
 		"ad":
 			title = "Тест рекламы"
 			ads.request(arg)
@@ -173,13 +217,16 @@ func build():
 		"settings":
 			title = "Настройки"
 			action("Звук включён" if p.settings.audio else "Звук выключен",sound,"mint",false,"sound" if p.settings.audio else "mute")
+			for key in ["auto_hint","marks","calm"]:
+				var on = p.settings.get(key,key=="auto_hint")
+				row({"auto_hint":"Автоподсказки","marks":"Сила на цветах","calm":"Меньше эффектов"}[key],"Вкл." if on else "Выкл.",preference.bind(key))
 			action("Как играть",go("help"),"paper",false,"hint")
 			action("Отчёт о проблеме",go("report"),"paper",false,"mail")
 			if OS.is_debug_build():
 				action("Панель разработчика  ·  F10",app.developer,"paper")
 			if profile.sandbox:
 				action("Вернуться в свой профиль",app.leave_test)
-			text_line("Версия 0.3.0   ·   "+("Тестовый профиль" if profile.sandbox else ("Сохранено на устройстве" if app.saving_ok else "Ошибка сохранения")),91,35)
+			text_line("Версия 0.4.0   ·   "+("Тестовый профиль" if profile.sandbox else ("Сохранено на устройстве" if app.saving_ok else "Ошибка сохранения")),91,35)
 		"help":
 			title = "Как играть"
 			text_line("Соедини от трёх соседних цветов одного вида. Веди обратно, чтобы убрать звено. Отпусти за полем для отмены.",248)
@@ -199,50 +246,87 @@ func build():
 			text_line(arg,194)
 			action("К уровням",go("developer"))
 
+func accept_challenge():
+	if profile.challenge(recipient.text):
+		app.save()
+		app.play()
+	elif not p.lives and not profile.unlimited():
+		app.dialog("lives")
+	else:
+		app.toast("Проверь код и доступность заказа")
+
+func preference(key):
+	p.settings[key] = not p.settings.get(key,key=="auto_hint")
+	app.save()
+	app.refresh()
+	app.dialog("settings")
+
 func reveal():
 	app.dismiss()
 	app.select_tool(4)
 
 func victory():
 	var r = p.result
-	title = "Весна пришла!" if r.id == 20 else "Заказ выполнен!"
+	title = "Мастер цветения!" if r.master else ("Весна пришла!" if r.id == 20 else "Заказ выполнен!")
 	close_action = null
 	stars_row(body,r.s,168,y,175,true)
 	y += 193
 	heading("%d очков" % r.score)
+	if r.rival:
+		text_line(("Ничья!" if r.score==r.rival else ("Ты впереди!" if r.score>r.rival else "Друг впереди!"))+"  ·  "+str(r.rival),88)
 	text_line("За оставшиеся ходы  +%d" % (r.moves*500),70,41)
 	picture(body,"coin",172,y,80,80)
 	label(body,"+"+str(r.coins*(2 if r.doubled else 1)),260,y,160,80,56)
 	picture(body,"heart",505,y,80,80)
-	label(body,"+1",600,y,90,80,56)
+	label(body,"+1" if r.counted else "+0",600,y,90,80,56)
 	y += 108
-	if r.first and r.id%4 == 0 and r.id <= 16:
+	if r.first and not r.master and r.id%4 == 0 and r.id <= 16:
 		text_line("Открыт усилитель «%s» ×3" % app.TOOLS[(r.id>>2)-1],90)
-	if p.streak%3 == 0:
-		text_line("Серия побед! +3 кристалла",86)
-	if r.id == 20:
+	if r.gems:
+		text_line("Бонус  ·  +%d крист." % r.gems,78)
+	if not r.counted:
+		text_line("Сегодня за этот заказ уже выдана награда. Улучшай звёзды или выбери другой.",147,37)
+	if r.master:
+		cat("happy")
+		text_line("Медали мастера  ·  %d / 20" % p.medals.size(),82)
+		action("Карта",app.map_screen)
+	elif r.id == 20:
 		portrait()
 		text_line("За стеклом распустились первые цветы. А "+p.name+" теперь встречает тебя изнутри.",204)
 		action("Карта",app.map_screen)
 	else:
+		if r.first and r.id in [5,10,15]:
+			text_line(["Загорелись фонари на Цветочной улочке!","Слышишь капель? Снег уже тает.","Первый бутон распустился в саду!"][int(r.id/5.0)-1],130,40)
 		action("Далее  ·  "+str(r.id+1),app.begin.bind(r.id+1))
-	if not r.doubled:
+		if r.id not in p.medals:
+			action("Мастер  ·  +2 кристалла",app.begin.bind(r.id,-1,true),"plum",false,"star")
+	if not r.doubled and r.coins:
 		action("Удвоить монеты  ·  тест рекламы",go("ad","double"),"mint",false,"coin")
 	action("В лавку",app.home,"paper")
+	action("Вызов другу",go("friends"),"paper",false,"mail")
 
 func defeat():
-	title = "Ходы закончились"
+	var g = p.round
+	var left = app.game.left(g)
+	var mode = app.game.spec(g).mode
+	var close = left <= (2500 if mode=="score" else 2) and g.turn
+	title = "Ещё чуть-чуть!" if close else "Ходы закончились"
 	close_action = null
-	portrait()
-	heading(app.mission(p.round))
-	text_line("Кристаллов  ·  "+str(p.gems),75)
-	if not p.round.extra:
-		action("+5 ходов за 9 кристаллов",extra,"gold",p.gems<9,"gem")
+	cat("sad")
+	heading("До цели  ·  "+str(left)+" очк." if mode=="score" else app.mission(g))
+	text_line(app.tip(g),140,40)
+	if not g.extra:
+		text_line("Кристаллов  ·  "+str(p.gems),75)
+		if p.gems >= 9:
+			action("+5 ходов за 9 кристаллов",extra,"gold",false,"gem")
+		else:
+			action("Пополнить кристаллы",go("market"),"gold",false,"gem")
 		action("+3 хода  ·  тест рекламы",go("ad","moves"),"mint")
-	action("Сыграть заново",app.retry.bind(p.round.id),"paper",false,"restart")
+	action("Сыграть заново",app.retry.bind(g.id),"paper",false,"restart")
 	action("Закончить попытку",abandon,"paper")
-	text_line("Жизни не тратятся" if profile.unlimited() else "Завершение попытки стоит одну жизнь",93,37)
-	action("Код партии",go("report","lost"),"paper")
+	text_line("Жизни не тратятся" if profile.unlimited() else "Повтор или выход стоит одну жизнь",93,37)
+	if profile.sandbox:
+		action("Код партии",go("report","lost"),"paper")
 
 func extra():
 	if profile.more(9):
@@ -269,7 +353,7 @@ func meal(special):
 	if profile.feed(special):
 		app.save()
 		app.home()
-		app.audio.play([165,196,165],0.4)
+		app.audio.effect(true)
 		app.toast("Мур-р! Дружба +"+str(2 if special else 1))
 
 func decor():
@@ -295,8 +379,20 @@ func events():
 	title = "События"
 	var done = p.day == p.claimed
 	var slot = posmod(p.daily-int(done),7)
+	for i in 7:
+		var active = i==slot
+		var cell = panel(body,5+i*122,y,114,142,"ffe099" if active else "f6e5c4","d99235" if active else "ebcc98",27)
+		var taken = i<slot or (active and done)
+		var key = "check" if taken else ["coin","paw","gem","heart","can","gem","gift"][i]
+		picture(cell,key,22,12,70,70,Color("177864") if key in ["check","paw"] else Color.WHITE)
+		label(cell,i+1,2,80,110,56,40)
+	y += 158
 	text_line("Подарок %d из 7\n%s" % [slot+1,profile.GIFTS[slot]],129)
 	action("Сегодня получено" if done else "Забрать подарок",daily,"mint",done,"heart")
+	heading("Письмо из лавки")
+	text_line("Заказ дня  ·  "+app.game.LEVELS[p.order_id-1].title+"\nНаграда  ·  2 кристалла",128,42)
+	action("Письмо доставлено" if p.order_done else "К заказу "+str(p.order_id),go("level",p.order_id),"gold",p.order_done,"mail")
+	action("Вызов другу",go("friends"),"paper",false,"mail")
 	heading("Задания на сегодня")
 	for i in 4:
 		var task = profile.TASKS[i]
@@ -304,7 +400,24 @@ func events():
 		row("%s\n%d / %d" % [task[0],count,task[2]],"Получено" if i in p.prizes else "+25 монет",claim.bind(i),i in p.prizes or count < task[2])
 	heading("Цветочная неделя")
 	row("Победы\n%d / 10" % mini(p.season,10),"Получено" if p.weekClaim else "+15 крист.",claim.bind(4),p.weekClaim or p.season<10)
-	text_line("Серия побед  ·  %d\nКаждые 3 победы дают 3 кристалла" % p.streak,129,39)
+	text_line("Серия  ·  %d   /   +3 кристалла за каждые 3 победы. Каждый заказ и его вариант мастера идут в зачёт раз в день." % p.streak,192,38)
+	heading("Шкатулки за звёзды")
+	text_line("За каждую получишь 50 монет и два усилителя. Звёзды останутся у тебя.",136,38)
+	for i in range(1,5):
+		row("%s ×2   ·   %d / %d" % [app.TOOLS[i-1],mini(profile.total(),i*12),i*12],"Получено" if i in p.chests else "Забрать",chest.bind(i),i in p.chests or profile.total()<i*12,app.TOOL_ICONS[i-1])
+	heading("Медали мастера")
+	text_line("Пройди сложные варианты на карте. Каждая первая победа даёт медаль и 2 кристалла.",155,38)
+	for i in 20:
+		var won = i+1 in p.medals
+		button(body,str(i+1),8+i%5*170,y+floori(i/5.0)*122,153,100,go("level",i+1),"plum" if won else "paper",44,"star" if won else "",not (profile.sandbox or i+1 in p.stars))
+	y += 508
+
+func chest(i):
+	if profile.chest(i):
+		app.save()
+		app.refresh()
+		app.dialog("events")
+		app.toast("+50 монет  ·  "+app.TOOLS[i-1]+" ×2")
 
 func daily():
 	profile.tick()
@@ -327,7 +440,7 @@ func market():
 	row("Кошачий шарф","Куплен" if p.items.has("scarf") else "15 крист.",scarf,p.items.has("scarf") or p.gems < 15,"scarf")
 	for i in 4:
 		var open = profile.available(i)
-		row(app.TOOLS[i]+"  ×"+str(p.stock[i]),"60 монет" if open else "Ур. "+str((i+1)*4),purchase_tool.bind(i),p.coins<60 or not open,app.TOOL_ICONS[i])
+		row(app.TOOLS[i]+"  ×"+str(p.stock[i]),"%d мон." % profile.PRICES[i] if open else "Ур. "+str((i+1)*4),go("tool",i),not open,app.TOOL_ICONS[i])
 	heading("Демо покупок")
 	text_line("Виртуальные товары. Деньги не списываются.",121,38)
 	for i in Pay.PACKS.size():
@@ -344,11 +457,11 @@ func scarf():
 		app.save()
 		app.home()
 
-func purchase_tool(i):
-	if profile.buy_tool(i):
+func purchase_tool(i,pack = false):
+	if profile.buy_tool(i,pack):
 		app.save()
 		app.refresh()
-		app.toast(app.TOOLS[i]+"  +1")
+		app.toast(app.TOOLS[i]+("  +3" if pack else "  +1"))
 
 func life_text():
 	if profile.unlimited():
@@ -395,7 +508,7 @@ func report():
 	if str(arg) == "lost":
 		close_action = go("lost")
 	var g = p.round if p.round else p.last
-	var info = {"build":"0.3.0","view":app.view,"qa":profile.sandbox,"level":g.get("id"),"seed":g.get("origin"),"log":g.get("log",[]),"moves":g.get("moves"),"screen":[get_window().size.x,get_window().size.y],"platform":OS.get_name(),"infinite_moves":profile.infinite_moves}
+	var info = {"build":"0.4.0","view":app.view,"qa":profile.sandbox,"level":g.get("id"),"master":g.get("master",false),"seed":g.get("origin"),"log":g.get("log",[]),"moves":g.get("moves"),"screen":[get_window().size.x,get_window().size.y],"platform":OS.get_name(),"infinite_moves":profile.infinite_moves}
 	var output = TextEdit.new()
 	output.editable = false
 	output.add_theme_color_override("font_readonly_color",INK)
@@ -422,6 +535,7 @@ func developer():
 	for i in 20:
 		button(body,str(i+1),4+(i%5)*172,y+floori(i/5.0)*112,156,94,app.test_level.bind(i+1),"mint" if p.round and p.round.id==i+1 else "paper",49)
 	y += 467
+	action("Мастер  ·  текущий заказ",master_test,"plum",not p.round,"star")
 	action("Вернуться в свой профиль",app.leave_test,"mint")
 	var g = p.round if p.round else p.last
 	action("Повторить с тем же seed",replay,"paper",not g,"restart")
@@ -443,9 +557,13 @@ func developer():
 	action("Самопроверка 20 уровней",self_check,"mint")
 	action("Сброс тестового профиля",go("reset"),"paper")
 
+func master_test():
+	if p.round and profile.sandbox:
+		app.test_level(p.round.id,p.round.origin,true)
+
 func replay():
 	var g = p.round if p.round else p.last
-	app.test_level(g.id,g.origin)
+	app.test_level(g.id,g.origin,g.get("master",false))
 
 func force_result(win):
 	if not profile.sandbox or not p.round:
@@ -462,6 +580,7 @@ func force_result(win):
 		"ice","weed": g[spec.mode].clear()
 		"drop": g.delivered = spec.target.size()
 		_: g[spec.mode] = spec.target
+	g.score = maxi(g.score,spec.thresholds[0])
 	profile.win()
 	app.dialog("win")
 

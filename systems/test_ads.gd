@@ -25,7 +25,8 @@ func finish(profile, accepted):
 				return true
 		"tool0","tool1","tool2","tool3":
 			var i = int(kind.right(1))
-			if profile.available(i):
+			if profile.available(i) and (profile.sandbox or p.ad_tools < 3):
+				p.ad_tools += 1
 				p.stock[i] += 1
 				return true
 	return false
