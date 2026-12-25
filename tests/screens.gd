@@ -15,6 +15,8 @@ func run():
 	app.no_save = true
 	root.add_child(app)
 	await capture("intro")
+	await create_timer(10.4).timeout
+	await capture("story")
 	app.begin(1,111)
 	await capture("board")
 	app.board.press(app.board.point(11),0)
@@ -29,25 +31,33 @@ func run():
 		await process_frame
 	app.adopt()
 	await capture("adopt")
+	var input = app.screen.find_children("*","LineEdit",true,false)[0]
+	input.grab_focus()
+	var keys = app.screen.get_children().filter(func(n): return n is Control and n.position.y==710)[0]
+	app.name_pad(input,keys)
+	await capture("namefield")
+	input.release_focus()
 	app.profile.test_profile()
 	app.home()
 	await capture("home")
+	app.p.meals = 60
+	app.p.fed = app.profile.now()
+	app.p.worn = {"hat":"crown","neck":"scarf","toy":"mouse","coat":"moon"}
+	app.home()
+	await capture("grown")
+	app.p.worn = {"hat":"cap","neck":"bowtie"}
+	app.home()
+	await capture("cap")
 	app.map_screen()
 	await capture("map")
 	app.test_level(15)
 	await capture("mega")
-	app.test_level(16,-1,true)
-	await capture("delivery")
-	app.test_level(17,-1,true)
-	app.p.settings.marks = true
-	app.play()
-	await capture("ivy")
-	app.p.settings.marks = false
-	app.test_level(20,-1,true)
-	await capture("master")
+	for id in [7,11,28,53,76,100]:
+		app.test_level(id)
+		await capture("level"+str(id))
 	app.test_level(20)
 	await capture("level20")
-	for key in ["mission","pause","settings","help","report","developer","level","tool","feed","decor","market","events","lives","card"]:
+	for key in ["mission","pause","settings","help","report","developer","level","tool","feed","wardrobe","decor","market","events","lives","card"]:
 		app.dialog(key,3 if key in ["level","tool"] else null)
 		if key == "card":
 			app.popup.recipient.text = "Любимой маме"
@@ -61,11 +71,17 @@ func run():
 	app.popup.force_result(true)
 	await capture("win")
 	app.p.stars = {}
-	for i in 20:
+	for i in 100:
 		app.p.stars[i+1] = 3
-	app.p.medals[17] = true
+		if i in [24,49,74,99]:
+			app.home()
+			await capture("season"+str(i))
 	app.map_screen()
-	await capture("spring")
-	app.dialog("friends")
-	await capture("friends")
+	await capture("end")
+	app.audio.soundtrack(false,false)
+	app.free()
+	# Даже при ускорении игровой сцены плееры освобождаются в реальном времени.
+	for n in 24:
+		OS.delay_msec(15)
+		await process_frame
 	quit()

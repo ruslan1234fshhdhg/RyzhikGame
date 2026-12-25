@@ -18,6 +18,12 @@ const PALETTE = {
 static var textures = {}
 
 const OBJECTS = ["vase","cracked","ribbon","ivy","frost","shards","can","sunlight","wool"]
+const SHEETS = {
+	"parts":["awake","blink","hungry","body","tail","pad","meal","scarf","crown"],
+	"toys":["cap","roses","bowtie","crates","leaves","snow","broken","medal","mouse"],
+	"seasons":["winter_map","spring_map","summer_map","fall_map"],
+	"windows":["spring_room","summer_room","fall_room","night"]
+}
 const CATS = ["watch","happy","sad","wink"]
 
 static func atlas(sheet,rect):
@@ -45,6 +51,19 @@ static func flower(c,stage):
 
 static func art(key):
 	if not key in textures:
+		for sheet in SHEETS:
+			var idx = SHEETS[sheet].find(key)
+			if idx>=0:
+				var count = 3 if SHEETS[sheet].size()==9 else 2
+				var side = 1254.0/count
+				var crop = Rect2(idx%count*side+2,floorf(float(idx)/count)*side+2,side-4,side-4)
+				# Края ленты медали начинаются выше третьей строки.
+				if key=="leaves":
+					crop = Rect2(422,393,410,399)
+				elif key=="medal":
+					crop = Rect2(423,794,410,446)
+				textures[key] = atlas(sheet,crop)
+				return textures[key]
 		if key in CATS:
 			var idx = CATS.find(key)
 			textures[key] = atlas("kitten",Rect2(idx%2*627,315*floori(idx/2.0)*2,623,620))
@@ -57,7 +76,7 @@ static func art(key):
 			var y = [10,392,795,1218]
 			textures[key] = atlas("objects",Rect2(x[col],y[row],x[col+1]-x[col],y[row+1]-y[row]))
 			return textures[key]
-		var ext = ".png" if key in ["shop","winter","gift","garden","kitten","objects","meadow","trail"] else ".svg"
+		var ext = ".png" if key in SHEETS or key in ["portrait","room","glasshouse","shop","winter","gift","garden","kitten","objects","meadow","trail"] else ".svg"
 		textures[key] = load("res://assets/textures/"+key+ext)
 	return textures[key]
 
@@ -107,7 +126,7 @@ func panel(parent,x,y,w,h,bg = "fff6df",edge = "ffd292",radius = 54,depth = 0,sh
 func picture(parent,key,x,y,w,h,tint = Color.WHITE):
 	var node = TextureRect.new()
 	node.texture = art(key)
-	if key in OBJECTS or key in CATS:
+	if key in OBJECTS or key in CATS or key in SHEETS.parts or key in SHEETS.toys:
 		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED

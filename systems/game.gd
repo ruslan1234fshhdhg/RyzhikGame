@@ -1,16 +1,23 @@
 extends RefCounted
 
 const Catalog = preload("res://levels/catalog.gd")
-const LEVELS = Catalog.LEVELS
+var LEVELS = preload("res://levels/campaign.gd").LEVELS
+var classic = false
+const BONUS = 900
+const OBSTACLES = ["snow","pots","crates","leaves"]
 const TOOLS = ["paw", "water", "line", "sun"]
 var layouts = {}
-var garden = preload("res://levels/garden.gd").build(LEVELS)
+
+func use_reference():
+	classic = true
+	LEVELS = Catalog.LEVELS
+	layouts.clear()
 
 func spec(g):
-	return (garden if g.get("master",false) else LEVELS)[g.id - 1]
+	return LEVELS[g.id - 1]
 
 func geo(g):
-	var key = g.id + (1000 if g.get("master",false) else 0)
+	var key = g.id
 	if layouts.has(key):
 		return layouts[key]
 	var layout = {"ids": [], "cols": [], "pos": {}, "near": {}}
@@ -41,20 +48,25 @@ func roll(g, n):
 
 func flower(g):
 	var color = "tybp"[roll(g, 3 if g.id < 4 else 4)]
-	return {"c": color, "s": 1 + roll(g, 3)}
+	return {"c": color, "s": 1 + roll(g, 3 if classic else 2)}
 
-func start(id, origin, master = false):
-	var l = (garden if master else LEVELS)[id - 1]
+func start(id, origin):
+	var l = LEVELS[id - 1]
 	var g = {"id":id, "origin":origin, "seed":origin, "moves":l.moves, "score":0,
 		"turn":0, "mega":0, "t":0, "p":0, "b":0, "y":0, "block":{}, "ice":{},
 		"weed":{}, "tiles":{}, "delivered":0, "log":[], "extra":false, "free":false}
-	if master:
-		g.master = true
+	if not classic:
+		g.campaign = 5
 	var layout = geo(g)
 	for i in layout.ids:
 		g.tiles[i] = flower(g)
 	for i in l.pots:
-		g.block[i] = {"hp":2 if id >= 10 else 1}
+		if classic:
+			g.block[i] = {"hp":2 if id >= 10 else 1}
+		else:
+			var kind = l.mode if l.mode in OBSTACLES else ("crates" if id>50 else "pots")
+			var hp = {"snow":2,"pots":3,"crates":4,"leaves":1}[kind]
+			g.block[i] = {"hp":hp,"kind":kind}
 		g.tiles.erase(i)
 	for i in (l.target if l.mode == "ice" else l.ice):
 		g.ice[i] = 2 if id >= 9 else 1
@@ -79,7 +91,7 @@ func start(id, origin, master = false):
 	ensure(g)
 	return g
 
-func left(g):
+func main_left(g):
 	var l = spec(g)
 	match l.mode:
 		"buds":
@@ -88,16 +100,28 @@ func left(g):
 				if b.has("c"):
 					count += 1
 			return count
+		"snow","pots","crates","leaves": return g.block.size()
 		"drop": return l.target.size() - g.delivered
 		"ice", "weed": return g[l.mode].size()
 		_: return maxi(0, l.target - g[l.mode])
 
+func points_left(g):
+	return maxi(0,spec(g).get("floor",0)-g.score)
+
+func left(g):
+	return main_left(g) + points_left(g)
+
+func final_score(g):
+	return g.score+g.moves*(500 if classic else BONUS)
+
 func stars(g):
 	if left(g):
 		return 0
+	if not classic and g.moves >= ceili(spec(g).moves*0.32):
+		return 3
 	var rating = 0
 	for t in spec(g).thresholds:
-		if g.score + g.moves * 500 >= t:
+		if final_score(g) >= t:
 			rating += 1
 	return maxi(1, rating)
 
@@ -181,7 +205,7 @@ func hint(g):
 			if j in g.ice or j in g.weed or j in g.block or g.tiles[j].has("parcel"):
 				w += 2
 		weights[i] = w
-	if g.get("master",false) and spec(g).mode=="drop":
+	if not classic and spec(g).mode=="drop":
 		for col in layout.cols:
 			var below = false
 			for i in col:
@@ -210,6 +234,8 @@ func hint(g):
 		var points = power(g,path) + path.size()
 		if path[-1] in g.block:
 			points += 22
+		if not classic and spec(g).mode=="mega" and power(g,path)>=15:
+			points += 60
 		if spec(g).mode == c:
 			points += 15
 		for i in path:
@@ -267,6 +293,8 @@ func hit(g, i, damage, pending):
 		g.score += 150
 	if i in g.block:
 		var b = g.block[i]
+		if not classic and not b.has("c"):
+			damage = 1 if b.kind in ["pots","snow"] else mini(2,damage)
 		b.hp -= damage
 		if b.hp <= 0:
 			g.block.erase(i)
@@ -372,7 +400,7 @@ func turn(before, path, tool = ""):
 				hit(g,j,damage[j],pending)
 				affected[j] = true
 			if color(g,j):
-				g.tiles[j].s += mini(3,grow[j])
+				g.tiles[j].s += mini(3 if classic else 2,grow[j])
 				if g.tiles[j].s > 5:
 					pending[j] = true
 		if burst:

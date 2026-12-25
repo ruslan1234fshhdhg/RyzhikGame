@@ -30,7 +30,7 @@ func restore(profile):
 	for path in [file,file+".tmp",file+".bak"]:
 		var data = read_one(path)
 		if data:
-			profile.p.merge(data,true)
+			profile.migrate(data)
 			recovered = path != file
 			return true
 	failed = FileAccess.file_exists(file) or FileAccess.file_exists(file+".bak")

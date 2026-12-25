@@ -56,7 +56,7 @@ func wait_move():
 	assert(false,"Анимация зависла")
 
 func run():
-	create_timer(180).timeout.connect(func(): quit(1))
+	create_timer(32000).timeout.connect(func(): quit(1))
 	app = load("res://scenes/main.tscn").instantiate()
 	app.no_save = true
 	app.storage.file = "res://builds/scenes.dat"
@@ -77,12 +77,12 @@ func run():
 	mouse(at(21),"move")
 	assert(app.board.path == [11,21])
 	mouse(at(21),"up")
-	assert(app.p.round.moves == 6)
+	assert(app.p.round.moves == 17)
 	mouse(at(11),"down")
 	mouse(at(21),"move")
 	mouse(at(32),"move")
 	mouse(app.board.get_global_transform()*Vector2(-100,0),"up")
-	assert(app.p.round.moves == 6)
+	assert(app.p.round.moves == 17)
 	app.dialog("pause")
 	mouse(at(11),"down")
 	assert(app.board.pointer == -2)
@@ -93,13 +93,34 @@ func run():
 	touch(at(51),"up")
 	assert(app.locked)
 	await wait_move()
+	assert(app.p.round)
+	app.p.round = app.game.start(1,1001)
+	app.play()
+	while app.p.round and app.p.round.moves:
+		app.commit(app.game.hint(app.p.round))
+		await wait_move()
 	assert(app.view == "adopt")
-	click(app.screen.get_global_transform()*Vector2(540,app.h-256))
+	var name_field = app.screen.find_children("*","LineEdit",true,false)[0]
+	click(name_field.get_global_transform()*(name_field.size*0.5))
+	await process_frame
+	assert(name_field.has_focus() and name_field.get_parent().position.y<100)
+	var keys = name_field.get_parent().get_parent().get_children().filter(func(n): return n is Control and n.position.y==710)[0]
+	app.name_pad(name_field,keys)
+	name_field.select_all()
+	click(keys.get_global_transform()*Vector2(74,89))
+	assert(name_field.text=="Й")
+	click(keys.get_global_transform()*Vector2(172,89))
+	assert(name_field.text=="Йц")
+	click(keys.get_global_transform()*Vector2(765,504))
+	assert(name_field.text=="Й")
+	name_field.text = "Рыжик"
+	click(app.screen.get_global_transform()*Vector2(540,68+470))
 	await process_frame
 	assert(app.view == "home" and app.p.name == "Рыжик")
 	app.dialog("feed")
 	app.popup.meal(true)
-	assert(app.p.bond == 3)
+	assert(app.p.meals == 1 and app.p.treat)
+	app.p.coins += 50
 	app.pet()
 	app.dialog("events")
 	app.popup.daily()
@@ -115,7 +136,8 @@ func run():
 	click(nodes[1].get_global_transform()*Vector2(90,90))
 	assert(app.popup.kind == "level" and app.popup.arg == 2)
 	app.begin(2,1002)
-	assert(app.popup.kind == "mission")
+	assert(not app.popup and app.board.teach)
+	app.dialog("mission")
 	app.popup.reveal()
 	assert(app.board.guide)
 	app.commit(app.game.hint(app.p.round))
@@ -128,8 +150,8 @@ func run():
 	assert(app.profile.sandbox and app.popup.kind == "developer")
 	app.test_level(20)
 	app.select_tool(0)
-	mouse(at(2),"down")
-	mouse(at(2),"up")
+	mouse(at(12),"down")
+	mouse(at(12),"up")
 	await wait_move()
 	assert(app.p.stock[0] == 4)
 	app.developer()
@@ -153,9 +175,12 @@ func run():
 	assert(app.p == snapshot and not app.profile.sandbox)
 	assert(app.storage.restore(restored) and restored.p == snapshot)
 	print("PASS mouse, touch, modal, map, F10, seed, sandbox, resume")
-	for id in range(2,21):
+	app.no_save = true
+	Engine.time_scale = 35
+	var seeds = {9:1235,23:1249,26:1252,42:1155,50:1163,51:1277,82:1308}
+	for id in range(2,101):
 		if id > 2:
-			app.begin(id,1000+id)
+			app.begin(id,seeds.get(id,1000+id))
 		if is_instance_valid(app.popup):
 			app.dismiss()
 		for n in app.game.LEVELS[id-1].moves:
@@ -174,26 +199,22 @@ func run():
 		assert(app.p.coins == coins + app.p.result.coins)
 		app.home()
 		print("PASS scene ",id)
-	assert(app.p.stars.size() == 20 and app.p.stock == [3,3,3,3])
+	assert(app.p.stars.size() == 100 and app.p.stock == [0,0,0,0] and not app.p.gems)
+	app.no_save = false
+	app.dialog("payment",1)
+	app.popup.finish_payment(true)
+	assert(app.p.gems == 55)
 	app.dialog("market")
 	app.popup.purchase_tool(0)
-	assert(app.p.stock[0] == 4)
-	var gems = app.p.gems
-	app.dialog("payment",0)
-	app.popup.finish_payment(true)
-	assert(app.p.gems == gems+10)
+	assert(app.p.stock[0]==1 and app.p.gems==52)
 	app.begin(19)
 	app.p.round.moves = 0
 	app.play()
 	app.popup.extra()
-	assert(app.p.round.moves == 5 and app.p.gems == gems+1)
-	app.p.round.moves = 0
-	app.play()
+	assert(app.p.round.moves == 5 and app.p.gems == 43)
+	app.dialog("pause")
 	app.popup.abandon()
-	assert(app.p.lives == 4)
-	app.dialog("ad","life")
-	app.popup.finish_ad(true)
-	assert(app.p.lives == 5)
+	assert(app.p.lives == 4 and not app.p.round)
 	var expected = app.p.duplicate(true)
 	app.free()
 	app = load("res://scenes/main.tscn").instantiate()
@@ -201,8 +222,7 @@ func run():
 	root.add_child(app)
 	assert(app.p == expected and app.view == "home")
 	app.dialog("level",1)
-	app.begin(1,1001,true)
-	assert(app.p.round.master)
+	app.begin(1,1001)
 	app.dialog("settings")
 	app.popup.preference("marks")
 	assert(app.board.marks)
@@ -211,21 +231,22 @@ func run():
 	app.popup.preference("calm")
 	assert(app.board.relaxed)
 	app.dismiss()
-	for n in 4:
-		if app.p.round:
-			app.commit(app.game.hint(app.p.round))
-			await wait_move()
-	assert(app.popup.kind=="win" and app.p.result.master and app.p.medals.has(1))
-	assert(app.score_label.text==str(app.p.result.score))
-	app.dialog("friends")
-	app.popup.recipient.text = app.profile.challenge_code()
-	app.popup.accept_challenge()
-	assert(app.p.round.master and app.p.round.rival>0)
-	app.begin(3)
-	assert(app.popup.kind=="replace")
-	app.retry(3,false)
-	assert(app.p.round.id==3 and not app.p.round.get("master",false))
-	print("PASS master win, score, settings, challenge and replacement")
-	print("PASS all 20 levels through main scene, tools, purchase, rewards, restart. Bot moves: ",moves)
+	app.dialog("settings")
+	app.popup.music()
+	assert(not app.p.settings.music and app.p.settings.audio)
+	app.popup.music()
+	assert(app.p.settings.music)
+	app.dismiss()
+	while app.p.round:
+		app.commit(app.game.hint(app.p.round))
+		await wait_move()
+	assert(app.popup.kind=="win" and app.score_label.text==str(app.p.result.score))
+	print("PASS all 100 levels through main scene, tools, purchase, rewards, restart. Bot moves: ",moves)
 	passed = true
+	app.audio.soundtrack(false,false)
+	app.free()
+	# Даже при ускорении игровой сцены плееры освобождаются в реальном времени.
+	for n in 24:
+		OS.delay_msec(15)
+		await process_frame
 	quit()

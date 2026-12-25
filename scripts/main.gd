@@ -4,10 +4,13 @@ const Profile = preload("res://systems/profile.gd")
 const BoardScene = preload("res://scenes/board.tscn")
 const Snow = preload("res://ui/snow.gd")
 const Dialogs = preload("res://ui/dialogs.gd")
-const CHAPTERS = ["Зимнее окно","Цветочная улочка","Первые проталины","Весенний сад"]
-const GOALS = {"t":"Собери тюльпаны","p":"Собери сакуру","y":"Собери подсолнухи","b":"Собери васильки","score":"Набери очки","buds":"Раскрой большие бутоны","ice":"Растопи лёд","weed":"Убери плющ","drop":"Опусти ленты вниз","mega":"Вызови мегацветение"}
-const SYMBOLS = {"ice":"ice","score":"coin","buds":"p","weed":"ivy","drop":"ribbon","mega":"sunlight"}
-const TIPS = {"buds":"Закончи линию на бутоне того же цвета или собирай цветы рядом.","ice":"Собирай цветы на льду и рядом с ним.","weed":"Цвети рядом с плющом, иначе он разрастётся.","drop":"Убирай цветы и горшки под лентами.","mega":"Собери 15 силы за ход. Крупные цветы сильнее!"}
+const Pet = preload("res://ui/pet.gd")
+const CHAPTERS = ["Зима","Весна","Лето","Осень"]
+var kitten
+var hunger_label
+const GOALS = {"pots":"Разбей горшки","snow":"Растопи сугробы","crates":"Разбери ящики","leaves":"Собери листья","t":"Собери тюльпаны","p":"Собери сакуру","y":"Собери подсолнухи","b":"Собери васильки","score":"Набери очки","buds":"Раскрой большие бутоны","ice":"Растопи лёд","weed":"Убери плющ","drop":"Опусти ленты вниз","mega":"Вызови мегацветение"}
+const SYMBOLS = {"ice":"ice","score":"medal","pots":"vase","buds":"p","weed":"ivy","drop":"ribbon","mega":"sunlight"}
+const TIPS = {"pots":"Трижды собери цветы рядом с горшком.","snow":"Растопи сугробы двумя волнами рядом.","crates":"Убирай цветы у ящиков. Взрыв сильнее обычного удара.","leaves":"Собирай цветы рядом с кучками листьев.","buds":"Закончи линию на бутоне того же цвета или собирай цветы рядом.","ice":"Собирай цветы на льду и рядом с ним.","weed":"Цвети рядом с плющом, иначе он разрастётся.","drop":"Убирай цветы и горшки под лентами.","mega":"Собери 15 силы за ход. Крупные цветы сильнее!"}
 const TOOLS = ["Лапка","Лейка","Клубок","Луч"]
 const TOOL_ICONS = ["paw","can","wool","sunlight","hint"]
 const INFO = ["Убери цветок или повреди преграду.","Выбери центр полива. Цветы вокруг вырастут на две стадии.","Очисти горизонтальную полосу через выбранную клетку.","Выбери лёд, чтобы растопить его и соседние участки."]
@@ -117,6 +120,8 @@ func _process(delta):
 		age = 0
 		var old = p.lives
 		profile.tick()
+		if view=="home" and is_instance_valid(hunger_label):
+			hunger_label.text = hunger()
 		if old != p.lives:
 			save()
 		if is_instance_valid(life_label):
@@ -135,6 +140,8 @@ func life():
 
 func clock(deadline):
 	var seconds = maxi(0,ceili((deadline-profile.now())/1000.0))
+	if seconds>=3600:
+		return "%d ч %02d мин" % [floori(seconds/3600.0),floori(seconds/60.0)%60]
 	return "%d:%02d" % [floori(seconds/60.0),seconds%60]
 
 func metrics():
@@ -176,6 +183,7 @@ func change(value):
 	screen = layer(self,0,0,1080,h)
 	metrics()
 	view = value
+	audio.soundtrack(p.settings.music,view=="play")
 	screen.modulate.a = 0.55
 	screen.create_tween().tween_property(screen,"modulate:a",1.0,0.22)
 	if profile.sandbox:
@@ -242,33 +250,113 @@ func boot():
 
 func intro():
 	change("intro")
-	picture(screen,"winter",0,0,1080,h)
+	var night = picture(screen,"night",0,0,1080,h)
+	night.stretch_mode = TextureRect.STRETCH_SCALE
+	var frost = picture(screen,"winter",0,0,1080,h)
+	frost.pivot_offset = frost.size/2
 	gradient(screen,0,0,1080,h,[Color("061e48a8"),Color("081e3900"),Color("081e3900"),Color("081d34fa")],[0,0.32,0.62,1])
 	put(screen,Snow.new(),0,0,1080,h)
 	button(screen,"",931,35,114,114,dialog.bind("settings"),"navy",48,"gear")
-	label(screen,"Котёнок",85,h*0.058,910,195,169,CREAM,HEAD,9)
-	label(screen,"за окном",130,h*0.058+182,820,162,149,GOLD,HAND,9)
-	label(screen,"Т Р И   В   Р Я Д",190,h*0.058+360,700,55,38,CREAM,BODY,6)
-	label(screen,"Можно я немного погреюсь?",40,h-410,1000,130,82,CREAM,HAND,8)
+	var logo = layer(screen,0,h*0.058,1080,415)
+	label(logo,"Котёнок",85,0,910,195,169,CREAM,HEAD,9)
+	label(logo,"за окном",130,182,820,162,149,GOLD,HAND,9)
+	var line = label(screen,"Можно я немного погреюсь?",40,h-460,1000,180,76,CREAM,HAND,8)
 	button(screen,"Впустить котёнка",100,h-262,880,159,begin.bind(1),"gold",64,"paw")
+	if p.attempts.has(1) or p.settings.get("calm",false):
+		return
+	frost.modulate.a = 0
+	logo.modulate.a = 0
+	line.text = "В тот вечер лавка уже закрылась…"
+	var story = screen.create_tween()
+	story.tween_interval(2.6)
+	story.tween_callback(func(): line.text = "И вдруг кто-то постучал в окно.")
+	story.tween_property(frost,"modulate:a",1.0,1.3)
+	story.parallel().tween_property(frost,"scale",Vector2.ONE,6.6).from(Vector2.ONE*1.14)
+	var paw = picture(screen,"pad",590,h*0.56,191,191,Color(1,1,1,0))
+	paw.rotation = -0.25
+	story.parallel().tween_property(paw,"modulate:a",0.76,0.36).set_delay(1.7)
+	story.parallel().tween_property(paw,"modulate:a",0,1.6).set_delay(2.2)
+	story.parallel().tween_callback(func():
+		audio.effect(true)
+		line.text = "Я потерялся…\nМожно я немного погреюсь?").set_delay(3.0)
+	story.tween_property(logo,"modulate:a",1.0,1.2)
+	story.tween_callback(func(): line.text = "Собери букет и согрей малыша!")
 
 func adopt():
 	change("adopt")
-	picture(screen,"gift",0,0,1080,h*0.69)
-	gradient(screen,0,h*0.5,1080,h*0.5,[Color("153f4d00"),Color("153f4d"),Color("082c3e")],[0,0.45,1])
+	paint(screen,0,0,1080,h,"103749")
+	picture(screen,"gift",0,0,1080,1130)
+	gradient(screen,0,816,1080,316,[Color("10374900"),Color("103749")],[0,1])
+	var first_result = layer(screen,0,0,1080,h)
+	stars_row(first_result,p.stars.get(1,3),297,970,162,true)
+	if p.result:
+		label(first_result,"%d очков   ·   +%d монет" % [p.result.score,p.result.coins],32,1119,1016,80,54,GOLD)
+	if h>2100:
+		label(first_result,"Первый букет собран.\nА у малыша появился дом!",50,1205,980,h-1940,75,CREAM,HAND)
 	var page = panel(screen,48,h-721,984,607,"fff6df","ffd292",70,14)
 	label(page,"Теперь я дома!",50,22,884,118,82,INK,HEAD)
 	label(page,"Как назовём малыша?",50,149,884,68,49)
 	var input = field(page,"Рыжик","Имя",15,66,249,852)
+	var keys = layer(screen,0,710,1080,795)
+	input.focus_entered.connect(func():
+		first_result.hide()
+		page.position.y = 68
+		if OS.get_name()=="Android" or OS.has_feature("mobile"):
+			show_name_keyboard.call_deferred(input,keys))
+	input.focus_exited.connect(func():
+		first_result.show()
+		page.position.y = h-721
+		keys.hide()
+		if OS.get_name()=="Android" or OS.has_feature("mobile"):
+			DisplayServer.virtual_keyboard_hide())
 	button(page,"Дать первую порцию",66,403,852,137,func():
 		p.name = input.text.strip_edges()
 		if not p.name:
 			p.name = "Рыжик"
 		p.fed = profile.now()
+		p.meals = 1
 		save()
 		home()
 		audio.effect(true)
-		toast("Мур-р! Теперь мы вместе"),"gold",54,"bowl")
+		kitten.respond(true)
+		toast("Мур-р! Первый букет  ·  +%d монет" % p.result.coins if p.result else "Теперь мы вместе!"),"gold",54,"bowl")
+
+func show_name_keyboard(input,keys):
+	if not is_instance_valid(input) or not input.has_focus():
+		return
+	DisplayServer.virtual_keyboard_show(input.text,input.get_global_rect(),DisplayServer.KEYBOARD_TYPE_DEFAULT,input.max_length,0,input.text.length())
+	await get_tree().create_timer(0.85).timeout
+	if is_instance_valid(input) and input.has_focus() and DisplayServer.virtual_keyboard_get_height()==0:
+		name_pad(input,keys)
+
+func name_pad(input,keys):
+	if keys.get_child_count()==0:
+		panel(keys,10,0,1060,743,"103749f7","c7a576",44)
+		var rows = ["ЙЦУКЕНГШЩЗ","ХЪФЫВАПРОЛ","ДЖЭЯЧСМИТЬ","БЮЁ"]
+		for row in rows.size():
+			for i in rows[row].length():
+				var letter = rows[row][i]
+				button(keys,letter,29+i*103,29+row*141,95,122,enter_letter.bind(input,letter),"paper",49)
+		button(keys,"Пробел",338,452,316,122,enter_letter.bind(input," "),"mint",44)
+		button(keys,"Стереть",668,452,383,122,enter_letter.bind(input,""),"mint",44)
+		button(keys,"Готово",29,593,1022,112,input.release_focus,"gold",50)
+	keys.show()
+
+func enter_letter(input,letter):
+	if input.has_selection():
+		var first = input.get_selection_from_column()
+		var end = input.get_selection_to_column()
+		input.deselect()
+		input.delete_text(first,end)
+		input.caret_column = first
+		if not letter:
+			return
+	if letter:
+		input.insert_text_at_caret(letter if not input.text else letter.to_lower())
+	elif input.caret_column>0:
+		var col = input.caret_column
+		input.delete_text(col-1,col)
+		input.caret_column = col-1
 
 func resources():
 	var lives = button(screen,"",25,34,342,112,dialog.bind("lives"),"navy")
@@ -284,8 +372,8 @@ func navigation():
 		var active = ["home","map","events","market"][i] == view
 		var fn = [home,map_screen,dialog.bind("events"),dialog.bind("market")][i]
 		var b = button(screen,"",i*266+14,h-164,251,139,fn,"active" if active else "paper")
-		var key = ["bowl","t","heart","coin"][i]
-		picture(b,key,90,9,71,71,INK if i==0 else Color.WHITE)
+		var key = ["bowl","t","mail","coin"][i]
+		picture(b,key,90,9,71,71,INK if i in [0,2] else Color.WHITE)
 		if i == 2 and profile.has_reward():
 			var badge = panel(b,163,2,49,49,"de3d51","fff4bd",24)
 			label(badge,"!",0,0,49,49,37,CREAM)
@@ -299,47 +387,45 @@ func home():
 	change("home")
 	var y = h-955
 	var shop = button(screen,"",0,0,1080,y+100,pet,"navy")
-	picture(shop,"shop",0,0,1080,y+100)
-	if profile.unlocked() <= 5:
-		put(shop,Snow.new(),0,0,1080,y+80)
-	else:
-		for n in mini(9,floori(profile.total()/5.0)):
-			var petal = picture(shop,"p",50+posmod(n*209,925),180,51,51)
-			petal.texture = flower("p",5)
-			petal.modulate.a = 0.72
-			if not p.settings.get("calm",false):
-				var t = petal.create_tween().set_loops()
-				t.tween_property(petal,"position:y",y-65,4.0+n*0.41).from(105.0)
+	var season = floori((profile.unlocked()-1)/25.0)
+	var window = picture(shop,["room","spring_room","summer_room","fall_room"][season],0,0,1080,y+100)
+	window.stretch_mode = TextureRect.STRETCH_SCALE
+	if season==0 and not p.settings.get("calm",false):
+		put(shop,Snow.new(),155,90,770,y*0.54)
 	for i in p.decor:
-		var prop = picture(shop,p.decor[i],[51,884,90][i],[y*0.32,y*0.36,y-156][i],145,145)
+		var prop = picture(shop,p.decor[i],[51,884,871][i],[y*0.32,y*0.36,y-156][i],145,145)
 		if i == 0:
 			prop.texture = flower(p.decor[i],5)
-	if p.items.has("scarf") or p.bond >= 5:
-		picture(shop,"scarf" if p.items.has("scarf") else "bow",809,y-149,156,156)
+	kitten = Pet.new()
+	kitten.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	kitten.profile = profile
+	put(shop,kitten,0,0,1080,y)
 	resources()
 	var shelf = panel(screen,0,y,1080,879,"fff6e2","ffe4ae",72)
 	label(shelf,p.name,39,23,549,110,82,INK,HEAD)
-	picture(shelf,"heart",622,48,72,72)
-	label(shelf,p.bond,695,35,110,94,50)
+	label(shelf,CHAPTERS[season],595,36,200,94,44)
 	picture(shelf,"star",819,39,82,82)
 	label(shelf,profile.total(),900,35,121,94,50)
-	var chapter = CHAPTERS[floori((profile.unlocked()-1)/5.0)]
-	var mood = "Сыт и мурлычет" if profile.now()-p.fed < profile.MEAL else "Заглядывает в миску"
-	label(shelf,chapter+"   ·   "+mood,50,148,980,60,40,Color("48716d"))
-	for i in 3:
-		button(shelf,["Миска","Декор","Открытка"][i],48+i*333,237,316,117,dialog.bind(["feed","decor","card"][i]),"paper",44,["bowl","p","mail"][i])
+	hunger_label = label(shelf,hunger(),50,148,980,60,40,Color("48716d"))
+	for i in 4:
+		button(shelf,["Миска","Наряды","Декор","Открытка"][i],32+i*256,237,246,117,dialog.bind(["feed","wardrobe","decor","card"][i]),"paper",40)
 	var order = p.round if p.round else game.start(profile.unlocked(),1)
 	var paper = panel(shelf,48,402,984,172,"f6e5c4","f3dfb9",39)
-	var done = p.stars.has(20) and not p.round
-	label(paper,"Весна пришла!" if done else ("Мастер  ·  " if order.get("master",false) else "")+game.spec(order).title,20,8,944,80,54,INK,HEAD)
-	label(paper,"Мастер  ·  медали %d / 20" % p.medals.size() if done else mission(order),20,92,944,65,43)
+	var done = p.stars.has(100)
+	label(paper,"Год с Рыжиком" if done else game.spec(order).title,20,8,944,80,54,INK,HEAD)
+	label(paper,"Все 100 букетов собраны!" if done else mission(order),20,92,944,65,43)
 	if done:
-		button(shelf,"Испытания мастера",48,605,984,135,map_screen,"plum",60,"star")
+		button(shelf,"Карта сезонов",48,605,984,135,map_screen,"gold",60,"star")
 	else:
-		button(shelf,("Продолжить" if p.round else "Играть")+"  ·  "+str(order.id),48,605,984,135,begin.bind(order.id,-1,order.get("master",false)),"gold",62,"paw")
+		button(shelf,"Играть  ·  "+str(order.id),48,605,984,135,begin.bind(order.id),"gold",62,"paw")
 	navigation()
 
+func hunger():
+	var stage = ["Кроха","Малыш","Непоседа","Юный кот","Взрослый кот"][profile.age()]
+	return stage+"   ·   "+("Пора покормить" if profile.hungry() else "Сыт и мурлычет")
+
 func pet():
+	kitten.respond()
 	p.pets += 1
 	audio.effect(true)
 	save()
@@ -353,7 +439,10 @@ func pet():
 		t.chain().tween_callback(heart.queue_free)
 
 func mission(g):
-	return GOALS[game.spec(g).mode]+"  ·  "+str(game.left(g))
+	var description = GOALS[game.spec(g).mode]+"  ·  "+str(game.main_left(g))
+	if game.points_left(g):
+		description = (description+"   +   " if game.main_left(g) else "Осталось  ")+str(game.points_left(g))+" очк."
+	return description
 
 func symbol(mode):
 	return SYMBOLS.get(mode,mode)
@@ -366,11 +455,23 @@ func map_screen():
 	scroll.mouse_filter = MOUSE_FILTER_STOP
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	var length = game.LEVELS.size()*235+480
+	var length = game.LEVELS.size()*235+940
 	var road = layer(scroll,0,0,1080,length)
 	road.custom_minimum_size = Vector2(1080,length)
-	var landscape = picture(road,"trail",0,0,1080,length)
-	landscape.stretch_mode = TextureRect.STRETCH_SCALE
+	var fade = ShaderMaterial.new()
+	fade.shader = Shader.new()
+	fade.shader.code = "shader_type canvas_item; varying float local_y; void vertex(){local_y=VERTEX.y;} void fragment(){ COLOR.a *= 1.0-smoothstep(1175.0,1320.0,local_y); }"
+	for n in 20:
+		var panel_y = length-1175*(n+1)-145
+		var landscape = picture(road,["winter_map","spring_map","summer_map","fall_map"][floori(n/5.0)],0,panel_y,1080,1320)
+		landscape.stretch_mode = TextureRect.STRETCH_SCALE
+		landscape.flip_h = n%2==1
+		if n:
+			landscape.material = fade
+	picture(road,"fall_map",0,-400,1080,1320,Color("535374")).material = fade
+	gradient(road,0,0,1080,796,[Color("10203c"),Color("17234000")],[0,1])
+	label(road,"Дальше — новые приключения",50,253,980,150,62,CREAM,HEAD,6)
+	label(road,"В следующих обновлениях",90,417,900,90,46,GOLD)
 	var points = PackedVector2Array()
 	var curve = Curve2D.new()
 	for l in game.LEVELS:
@@ -389,7 +490,7 @@ func map_screen():
 		var pos = points[l.id-1]
 		var closed = l.id > profile.unlocked() and not profile.sandbox
 		var rating = p.stars.get(l.id,0)
-		var b = button(road,l.id,pos.x-90,pos.y-90,180,180,dialog.bind("level",l.id),"grey" if closed else ("plum" if l.id in p.medals else ("gold" if rating else "mint")),72,"",closed)
+		var b = button(road,l.id,pos.x-90,pos.y-90,180,180,dialog.bind("level",l.id),"grey" if closed else ("gold" if rating else "mint"),72,"",closed)
 		for state in ["normal","hover","pressed","disabled"]:
 			b.get_theme_stylebox(state).set_corner_radius_all(90)
 		picture(b,"lock" if closed else symbol(l.mode),123,112,79,79)
@@ -403,52 +504,52 @@ func map_screen():
 				jump.tween_property(cat,"position:y",pos.y-126,0.65)
 		if l.id==p.order_id and not p.order_done:
 			picture(b,"mail",1,115,62,62,Color("683725"))
-		if l.id%5 == 1:
+		if l.id%25 == 1:
 			var signboard = panel(road,20 if pos.x>540 else 665,pos.y-58,395,105,"164c59","ffe298",40)
-			label(signboard,CHAPTERS[floori((l.id-1)/5.0)],10,0,375,105,39,CREAM)
+			label(signboard,CHAPTERS[floori((l.id-1)/25.0)],10,0,375,105,39,CREAM)
 	resources()
 	navigation()
 	scroll.set_deferred("scroll_vertical",int(points[(p.round.id if p.round else profile.unlocked())-1].y-h*0.48))
 
-func begin(id,origin = -1,master = false):
-	if p.round and (p.round.id != id or p.round.get("master",false)!=master):
-		dialog("replace",[id,master])
-		return
-	if not profile.begin(id,origin,master):
+func begin(id,origin = -1):
+	if not profile.begin(id,origin):
 		dialog("lives")
 		return
 	save()
 	play()
 
-func retry(id,master = null):
-	if master == null:
-		master = p.round.get("master",false)
-	var origin = p.round.origin if profile.sandbox and p.round.id == id else -1
+func retry(id):
+	var origin = p.round.origin if profile.sandbox else -1
 	profile.lose()
 	save()
 	boot()
-	begin(id,origin,master)
+	begin(id,origin)
 
 func tip(g):
-	if g.get("rival",0):
-		return "Результат друга  ·  "+str(g.rival)+" очков"
-	if g.get("master",false) and g.id==1:
-		return "Сила 10 даёт взрыв. Закончи у красных цветов!"
+	if not game.main_left(g) and game.points_left(g):
+		return "Цель собрана! Набери ещё %d очков." % game.points_left(g)
 	match g.id:
 		1: return "Проведи по соседним тюльпанам.\nСоедини три или больше."
 		2: return "После сбора соседи растут. Переросший цветок запускает новую волну."
-		7: return "Цвети рядом с горшками, чтобы освободить клетки."
+		7: return TIPS.pots
 	return TIPS.get(game.spec(g).mode,"Сила 10 даёт взрыв в конце цепочки, 15 — мегацветение.")
 
 func play():
 	change("play")
 	var g = p.round
-	picture(screen,"meadow",0,0,1080,h,Color("d4f1ef"))
+	var season = floori((g.id-1)/25.0)
+	if season==0:
+		picture(screen,"glasshouse",0,0,1080,h-202).stretch_mode = TextureRect.STRETCH_SCALE
+		paint(screen,0,h-206,1080,206,"502a1c")
+		if not p.settings.get("calm",false):
+			put(screen,Snow.new(),75,0,930,(h-202)*0.29)
+	else:
+		picture(screen,"meadow",0,0,1080,h,[Color.WHITE,Color("cbecff"),Color("d4f1ef"),Color("ffbf88")][season])
 	gradient(screen,0,0,1080,h,[Color("153e39ab"),Color("07462212"),Color("144b2212"),Color("173325cd")],[0,0.27,0.68,1])
 	button(screen,"",21,31,116,116,dialog.bind("pause"),"navy",48,"back")
 	button(screen,"",943,31,116,116,dialog.bind("settings"),"navy",48,"gear")
 	var nameplate = panel(screen,172,26,736,100,"653722ed","ffda90",45,7,"432417")
-	label(nameplate,("Мастер " if g.get("master",false) else "")+str(g.id)+"   ·   "+game.spec(g).title,23,0,690,98,51,CREAM,HEAD)
+	label(nameplate,str(g.id)+"   ·   "+game.spec(g).title,23,0,690,98,51,CREAM,HEAD)
 	draw_hud(g)
 	board = BoardScene.instantiate()
 	screen.add_child(board)
@@ -461,9 +562,10 @@ func play():
 	board.bonus.connect(collect_bonus)
 	board.bloom.connect(audio.effect)
 	var field_height = 178+174*(int(Array(game.spec(g).shape.split("")).max())-1)
-	var factor = minf(0.99,(h-728)/field_height)
+	var inset = 112 if season==0 else 0
+	var factor = minf(0.99,(h-728-inset)/field_height)
 	board.scale = Vector2.ONE*factor
-	board.position = Vector2(540*(1-factor),345+(h-728-1410*factor)*0.5)
+	board.position = Vector2(540*(1-factor),345+inset+(h-728-inset-1410*factor)*0.5)
 	board.changed.connect(line_change)
 	board.submitted.connect(commit)
 	board.finished.connect(after_move)
@@ -481,11 +583,10 @@ func play():
 	tools()
 	if not g.moves:
 		dialog("lost")
-	elif not profile.sandbox and not g.id in p.seen and g.id in [2,4,6,7,11,13,15]:
+	elif not profile.sandbox and not g.id in p.seen and g.id in [2,4,6,7,11,13,15,28,53,76]:
 		board.teach = true
 		p.seen[g.id] = true
 		save()
-		dialog("mission")
 
 func react(key):
 	if mood == key:
@@ -512,9 +613,11 @@ func set_score(score,thresholds):
 			star.create_tween().tween_property(star,"scale",Vector2.ONE,0.3).from(Vector2.ONE*1.65)
 
 func collect_bonus(remaining,score):
+	if points_tween:
+		points_tween.kill()
 	moves_label.text = str(remaining)
 	set_score(score,game.spec(p.last).thresholds)
-	note.text = "Букет в подарок!  +500 за ход"
+	note.text = "Букет в подарок!  +900 за ход"
 	react("happy")
 	if remaining%3==0:
 		audio.effect()
@@ -525,7 +628,7 @@ func draw_hud(g,previous = -1):
 	var moves = panel(hud,15,12,198,157,"106e81","9cddd4",43)
 	label(moves,"Ходы",6,5,186,55,40,CREAM)
 	moves_label = label(moves,"∞" if profile.infinite_moves else g.moves,6,48,186,100,78,CREAM if g.moves>=4 else Color("ffbc8f"))
-	score_label = label(hud,g.score,235,5,476,91,67,CREAM)
+	score_label = label(hud,g.score,235,0,476,98,79,GOLD,BODY,6)
 	var spec = game.spec(g)
 	var ts = spec.thresholds
 	panel(hud,254,116,426,27,"432316","512616",13)
@@ -539,15 +642,19 @@ func draw_hud(g,previous = -1):
 		points_tween = hud.create_tween()
 		points_tween.tween_method(set_score.bind(ts),float(previous),float(g.score),0.26 if board.relaxed else 0.46)
 	var goal = button(hud,"",744,13,260,149,dialog.bind("mission"),"navy")
-	label(goal,game.Catalog.NAMES[spec.mode],8,6,244,56,37,GOLD)
-	var icon = picture(goal,symbol(spec.mode),24,65,70,70)
-	if spec.mode in ["t","p","y","b","buds"]:
-		icon.texture = flower(symbol(spec.mode),5)
-	var remaining = label(goal,game.left(g),99,56,142,82,54,CREAM)
-	if previous>=0 and game.left(g)<game.left(board.g):
-		remaining.pivot_offset = Vector2(71,41)
-		remaining.create_tween().tween_property(remaining,"scale",Vector2.ONE,0.38).from(Vector2.ONE*1.35)
-		remaining.modulate = Color("9dffbd")
+	var rows = [[symbol(spec.mode),game.main_left(g)]]
+	if spec.floor:
+		rows.append(["medal",game.points_left(g)])
+	for i in rows.size():
+		var pair = rows[i]
+		var y = 41 if rows.size()==1 else 6+i*68
+		var icon = picture(goal,pair[0],14,y,65,65)
+		if pair[0] in ["t","p","y","b"]:
+			icon.texture = flower(pair[0],5)
+		label(goal,pair[1] if pair[1] else "✓",81,y-4,164,72,48,CREAM if pair[1] else GOLD)
+	if previous>=0 and g.score>previous:
+		score_label.pivot_offset = score_label.size/2
+		score_label.create_tween().tween_property(score_label,"scale",Vector2.ONE,0.45).from(Vector2.ONE*1.2)
 
 func tools():
 	clear_node(toolbar)
@@ -564,14 +671,14 @@ func tools():
 			picture(b,"lock",133,3,60,60)
 		elif i < 4:
 			var count = panel(b,134,0,64,54,"ffca5b","ffdb81",23)
-			label(count,p.stock[i]+int(i==0 and p.round.free),0,0,64,54,35)
+			label(count,p.stock[i],0,0,64,54,35)
 
 func select_tool(i):
 	if locked or board.pointer != -2:
 		return
 	if i == 4:
 		board.hint()
-	elif not profile.available(i) or not p.stock[i] and not (i == 0 and p.round.free):
+	elif not profile.available(i) or not p.stock[i]:
 		dialog("tool",i)
 	else:
 		board.tool = "" if board.tool == game.TOOLS[i] else game.TOOLS[i]
@@ -588,7 +695,7 @@ func line_change(path,guide):
 	if guide:
 		note.text = "Начни с подсвеченных цветов"
 		if board.lesson:
-			note.text = {1:"Веди за лапкой по красным цветам",2:"Собери цепочку и посмотри, как вырастут соседи",4:"Цветы рядом с бутоном снимают с него очки",6:"Разбей лёд на пути цепочки",7:"Взрыв расколет соседние горшки",11:"Собирай рядом с плющом",13:"Освободи путь лентам вниз",15:"Соедини подсолнухи для мегацветения"}.get(p.round.id,note.text)
+			note.text = {1:"Веди за лапкой по красным цветам",2:"Собери цепочку и посмотри, как вырастут соседи",4:"Цветы рядом с бутоном снимают с него очки",6:"Разбей лёд на пути цепочки",7:"Взрыв расколет соседние горшки",11:"Две волны растопят сугроб",28:"Собирай рядом с плющом",13:"Освободи путь лентам вниз",15:"Соедини подсолнухи для мегацветения"}.get(p.round.id,note.text)
 		tools()
 	elif path:
 		if path.size()<3:
@@ -615,17 +722,32 @@ func commit(path):
 	note.text = "Заказ готов!" if r.win else ("Волн цветения  ·  "+str(r.waves.size()) if r.waves.size()>1 else mission(r.g))
 	bar.size.x = 0
 	power_label.text = "Сила"
-	var prefix = "Мегацветение! " if r.mega else ("Цветопад! " if r.waves.size()>=3 else ("Красиво! " if r.force>=10 else ""))
-	var fly = label(screen,prefix+"+"+str(r.points),30,h*0.42,1020,154,109,GOLD,HAND,12)
-	var tw = fly.create_tween().set_parallel()
-	tw.tween_property(fly,"position:y",h*0.29,0.78)
-	tw.tween_property(fly,"modulate:a",0.0,0.45).set_delay(0.33)
-	tw.chain().tween_callback(fly.queue_free)
+	var combo = r.mega or r.force>=10 or r.waves.size()>=2
+	if combo:
+		var praise = "Чудо цветения!" if r.mega else ("Цветопад!" if r.waves.size()>=3 else "Великолепно!")
+		var shout = label(screen,praise,20,h*0.37,1040,218,156,Color("fff8bd"),HAND,23)
+		shout.pivot_offset = shout.size*0.5
+		shout.add_theme_color_override("font_outline_color",Color("b33662"))
+		var pop = shout.create_tween()
+		pop.tween_property(shout,"scale",Vector2.ONE,0.33).from(Vector2.ONE*0.58).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		pop.tween_property(shout,"modulate:a",0.0,0.33).set_delay(0.26)
+		pop.tween_callback(shout.queue_free)
+	if r.points:
+		var fly = label(screen,"+"+str(r.points),-40,h*0.47,1020,154,115 if combo else 89,GOLD,BODY,18)
+		fly.pivot_offset = fly.size/2
+		var tw = fly.create_tween().set_parallel()
+		tw.tween_property(fly,"position:y",122,0.84).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(fly,"scale",Vector2.ONE*0.53,0.45).set_delay(0.39)
+		tw.tween_property(fly,"modulate:a",0.0,0.21).set_delay(0.63)
+		tw.chain().tween_callback(fly.queue_free)
 	last_tip = "Добавили новую цепочку. Ход сохранён." if r.shuffled else ""
 
 func after_move():
 	locked = false
 	if p.result:
+		if points_tween:
+			points_tween.kill()
+		set_score(p.result.score,game.spec(p.last).thresholds)
 		audio.effect(true)
 		if not p.name:
 			adopt()
@@ -659,9 +781,9 @@ func leave_test():
 		show_fps = false
 		boot()
 
-func test_level(id,origin = -1,master = false):
+func test_level(id,origin = -1):
 	if not profile.sandbox:
 		return
 	p.round = null
-	profile.begin(id,origin,master)
+	profile.begin(id,origin)
 	play()

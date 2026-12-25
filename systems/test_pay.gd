@@ -18,6 +18,7 @@ func finish(p, accepted):
 	if i == 5:
 		p.items.starter = true
 		p.items.scarf = true
-		p.stock[0] += 3
+		p.worn.neck = "scarf"
+		p.coins += 90
 		p.unlimited = maxi(int(Time.get_unix_time_from_system()*1000),p.unlimited) + 1800000
 	return true

@@ -3,6 +3,27 @@ extends Node
 const MEW = preload("res://assets/audio/mew.wav")
 const BLOOM = preload("res://assets/audio/bloom.wav")
 var next_mew = 0
+var music
+
+func _exit_tree():
+	if music:
+		music.stop()
+		music.stream = null
+
+func soundtrack(on, board):
+	if DisplayServer.get_name()=="headless":
+		return
+	if not music:
+		music = AudioStreamPlayer.new()
+		add_child(music)
+		music.volume_db = -16
+	if not on:
+		music.stop()
+		return
+	var track = preload("res://assets/audio/adventure.wav") if board else preload("res://assets/audio/fireside.wav")
+	if music.stream != track or not music.playing:
+		music.stream = track
+		music.play()
 
 func effect(kitten = false):
 	if not enabled or DisplayServer.get_name() == "headless":

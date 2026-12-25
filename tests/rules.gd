@@ -10,6 +10,7 @@ func _initialize():
 	call_deferred("run")
 
 func run():
+	game.use_reference()
 	var g = game.start(1,111)
 	assert(game.extend(g,[11,21,32],21) == [11,21])
 	assert(not game.turn(g,[11,21]))
@@ -39,61 +40,79 @@ func run():
 	assert(not 14 in pot.g.block)
 	assert(game.turn(g,[2],"sun").g.ice.size() < g.ice.size())
 	assert(game.turn(g,[0],"water").g.tiles[0].s == g.tiles[0].s+2)
+	profile = Profile.new()
+	game = profile.game
 	var p = profile.p
 	var ms = profile.now()
-	assert(profile.begin(1,123))
-	p.round.moves = 1
-	assert(profile.move([11,21,32,41,51]).win)
+	assert(not p.gems and not profile.begin(2))
+	assert(profile.begin(1,1001))
+	assert(not profile.move([11,21,32,41,51]).win)
+	while p.round and p.round.moves:
+		assert(profile.move(game.hint(p.round)))
+	assert(p.result and p.result.moves>0)
 	var coins = p.coins
-	assert(coins == 25+5*p.result.s and p.result.moves == 0)
+	assert(coins == 10+3*p.result.s and p.lives==5)
 	assert(not profile.win() and p.coins == coins)
 	ads.request("double")
 	assert(ads.finish(profile,true))
-	ads.request("double")
-	assert(not ads.finish(profile,true) and p.coins == 2*coins)
+	assert(not ads.finish(profile,true) and p.coins==2*coins)
+	for i in 7:
+		var date = {"year":2028,"month":1,"day":i+1}
+		profile.tick(ms,date)
+		assert(profile.gift() and not profile.gift())
+		assert(not p.flowers and not p.prizes)
+		p.flowers = 40
+		assert(profile.quest(0) and not profile.quest(0))
+	profile.tick()
+	p.flowers = 40
+	p.season = 10
+	assert(profile.gift() and profile.weekly() and profile.quest(0))
+	assert(not p.gems and p.stock==[0,0,0,0])
 	assert(profile.begin(2,2))
 	p.round.moves = 0
 	ads.request("moves")
-	assert(not ads.finish(profile,false) and p.round.moves == 0)
-	assert(profile.more(9) and p.gems == 41 and p.round.moves == 5)
-	p.round.moves = 0
+	assert(not ads.finish(profile,false) and not profile.more(9))
+	pay.request(p,2)
+	assert(pay.finish(p,true) and not pay.finish(p,true))
+	assert(profile.more(9) and p.gems==111 and p.round.moves==5)
 	assert(not profile.more(0))
 	profile.lose(ms)
+	profile.tick(ms+profile.CLOCK-1)
+	assert(p.lives==4)
+	profile.tick(ms+profile.CLOCK)
+	assert(p.lives==5)
+	assert(profile.begin(2,2))
 	profile.lose(ms)
-	assert(p.lives == 4)
-	profile.tick(ms+599999)
-	assert(p.lives == 4)
-	profile.tick(ms+600000)
-	assert(p.lives == 5)
-	p.unlimited = ms+1200000
-	profile.begin(2)
-	profile.lose(ms)
-	assert(p.lives == 5)
-	p.unlimited = 0
-	p.lives = 1
-	assert(profile.refill() and p.gems == 29 and p.lives == 5)
-	assert(profile.feed(false) and not profile.feed(false))
-	assert(profile.feed(true) and not profile.feed(true))
-	assert(profile.gift() and not profile.gift())
-	p.flowers = 36
-	p.season = 10
-	assert(profile.quest(0) and not profile.quest(0))
-	assert(profile.weekly() and not profile.weekly())
-	p.stars[4] = 2
+	assert(profile.refill() and p.gems==99 and p.lives==5)
+	assert(profile.buy_time() and profile.begin(2,2))
+	profile.lose()
+	assert(p.lives==5 and p.gems==81)
+	assert(profile.feed(false,ms) and not profile.feed(false,ms))
+	assert(profile.feed(true,ms) and profile.hungry(ms+profile.MEAL))
+	p.coins = 2000
+	for i in range(1,60):
+		assert(profile.feed(false,ms+i*profile.MEAL))
+	assert(profile.age()==4 and p.meals==60)
+	assert(profile.wear("mouse") and p.worn.toy=="mouse")
+	assert(profile.wear("cap") and profile.wear("crown") and p.worn.hat=="crown")
+	coins = p.coins
+	assert(profile.wear("cap") and profile.wear("cap") and not p.worn.has("hat") and p.coins==coins)
+	assert(not profile.buy_tool(0))
+	for id in range(1,16):
+		p.stars[id] = 3
+	assert(profile.chest(1) and not profile.chest(1))
 	assert(profile.decorate(0,1))
 	coins = p.coins
-	assert(profile.decorate(0,2) and p.coins == coins)
-	assert(profile.buy_tool(0) and p.stock[0] == 1)
-	pay.request(p,0)
-	var gems = p.gems
-	assert(pay.finish(p,true) and not pay.finish(p,true) and p.gems == gems+10)
+	assert(profile.decorate(0,2) and p.coins==coins)
+	assert(profile.buy_tool(0,true) and p.stock[0]==3 and p.coins==coins)
+	assert(not profile.buy_tool(1,true))
 	pay.request(p,5)
 	assert(pay.finish(p,true))
 	pay.request(p,5)
 	assert(not pay.finish(p,true))
 	profile.begin(2,440)
 	profile.move([2],"paw")
-	assert(p.stock[0] == 3)
+	assert(p.stock[0]==2)
 	disk.file = "res://builds/check.dat"
 	assert(disk.save(profile))
 	profile.move(game.hint(p.round))
@@ -106,41 +125,17 @@ func run():
 	assert(disk.restore(restored) and disk.recovered and restored.p == p)
 	assert(not restored.gift() and not restored.weekly() and not restored.quest(0))
 	assert(disk.save(profile))
-	var garden = Profile.new()
-	assert(not garden.begin(1,111,true))
-	assert(garden.begin(1,111))
-	assert(garden.move([11,21,32,41,51]).win)
-	var code = garden.challenge_code()
-	var rewards = garden.p.duplicate(true)
-	assert(not garden.challenge("15-1-2-3"))
-	assert(not garden.challenge("0-0-0-2"))
-	assert(not garden.challenge("1-0-9999999999-2"))
-	assert(garden.challenge(code) and garden.p.round.origin==111)
-	assert(garden.p.round.rival==rewards.result.score)
-	assert(garden.move([11,21,32,41,51]).win)
-	for field in ["gems","coins","bond","wins","streak","season"]:
-		assert(garden.p[field]==rewards[field])
-	assert(garden.begin(1,1001,true))
-	for k in 4:
-		if garden.p.round:
-			garden.move(game.hint(garden.p.round))
-	assert(garden.p.medals.has(1) and garden.p.gems==rewards.gems+2)
-	assert(garden.p.stars==rewards.stars and garden.p.master_stars.has(1))
-	assert(not garden.chest(1))
-	garden.p.stars = {1:3,2:3,3:3,4:3}
-	assert(garden.chest(1) and not garden.chest(1))
-	assert(garden.buy_tool(0,true) and garden.p.stock[0]==5)
-	assert(not garden.buy_tool(1,true))
-	for n in 4:
-		ads.request("tool0")
-		assert(ads.finish(garden,true)==(n<3))
-	assert(garden.p.stock[0]==8)
-	garden.tick(ms,{"year":2031,"month":2,"day":3})
-	assert(not garden.p.today and garden.p.ad_tools==0)
-	assert(garden.p.medals.has(1) and not garden.chest(1))
-	assert(garden.begin(1,567,true))
-	assert(disk.save(garden) and disk.restore(restored))
-	assert(restored.p.round.master and restored.p==garden.p)
-	print("PASS master unlock, daily limits, ad cap, friend code, chests and save")
-	print("PASS rules, gestures, tools, economy, receipts, backups")
+	var old = p.duplicate(true)
+	old.erase("campaign")
+	old.settings.erase("music")
+	old.round.master = true
+	var migrated = Profile.new()
+	migrated.migrate(old)
+	assert(not migrated.p.round and migrated.p.coins==p.coins and migrated.p.gems==p.gems)
+	assert(migrated.p.items==p.items and migrated.p.stars==p.stars and migrated.p.lives==p.lives)
+	var pots = game.start(7,1007)
+	for hits in 3:
+		pots = game.turn(pots,[3],"paw").g
+		assert(pots.block.get(3,{}).get("hp",0)==2-hits)
+	print("PASS rules, goals, lives, economy, pet, recovery, migration")
 	quit()

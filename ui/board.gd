@@ -26,7 +26,6 @@ var fall_at = 0.0
 var assisted = true
 var marks = false
 var relaxed = false
-var focus_cells = {}
 var lesson = false
 var teach = false
 var finish_at = 0.0
@@ -56,7 +55,6 @@ func cancel():
 	pointer = -2
 	guide = false
 	lesson = false
-	focus_cells.clear()
 	path = []
 	idle = 0
 	changed.emit(path,false)
@@ -66,7 +64,7 @@ func hint(full = true):
 	if result or pointer != -2 or not g.moves:
 		return
 	tool = ""
-	lesson = not g.log and g.id in [1,15] and not g.get("master",false)
+	lesson = not g.log and g.id in [1,15]
 	if lesson:
 		path = [11,21,32,41,51] if g.id == 1 else [1,11,21,31,41,51,61]
 		if not game.valid(g,path):
@@ -111,7 +109,6 @@ func slide(pt, index):
 			path = updated
 			highlight = i
 			highlight_at = elapsed
-			focus_cells = game.radius_cells(g,path[-1],game.power(g,path)) if path.size()>=3 else {}
 			changed.emit(path,false)
 			tone.emit([330*pow(1.09,mini(15,path.size()))])
 			queue_redraw()
@@ -151,7 +148,6 @@ func _gui_input(event):
 func animate(r,tip):
 	result = r
 	tip_id = tip
-	focus_cells.clear()
 	lesson = false
 	guide = false
 	bonus_count = 0
@@ -166,12 +162,12 @@ func animate(r,tip):
 		for i in r.waves[n]:
 			starts[i] = n*wave_gap + minf(0.13,point(i).distance_to(point(tip))*0.00015)
 			if not relaxed:
-				burst(point(i),4,0.68,Color("fff1a6"),starts[i])
+				burst(point(i),6,0.92,Color(["ff9faf","ffeb74","88ebff","ffa5f2"][i%4]),starts[i])
 	for i in r.affected:
 		if (i in g.block and not i in r.g.block) or (i in g.ice and not i in r.g.ice) or (i in g.weed and not i in r.g.weed):
 			starts[i] = starts.get(i,0.0)
 			burst(point(i),7,0.65,Color("c4f6ff") if i in g.ice else Color("ffb778"))
-	burst(point(tip),48 if r.mega else 17,1.9 if r.mega else 1.0,Color("ffe07b"))
+	burst(point(tip),68 if r.mega else 24,1.9 if r.mega else 1.0,Color("ffe07b"))
 	fall_at = r.waves.size()*wave_gap + (0.55 if r.mega else 0.41)
 	finish_at = fall_at + 0.43
 	if r.win and r.g.moves:
@@ -206,7 +202,7 @@ func _process(delta):
 				while bonus_count < count:
 					burst(point(bonus_target(bonus_count)),10,0.95,Color("ffde54"),time)
 					bonus_count += 1
-				bonus.emit(result.g.moves-bonus_count,result.g.score+500*bonus_count)
+				bonus.emit(result.g.moves-bonus_count,result.g.score+game.BONUS*bonus_count)
 			if targets and time < finish_at + bonus_delay()*(result.g.moves-1)+0.58:
 				queue_redraw()
 				return
@@ -219,7 +215,7 @@ func _process(delta):
 		queue_redraw()
 	elif not tool and pointer == -2:
 		idle += delta
-		if not g.log and (teach or (g.id in [1,15] and not g.get("master",false))):
+		if not g.log and (teach or (g.id in [1,15])):
 			if idle > 0.22:
 				hint()
 		elif assisted and idle > 9.0:
@@ -256,9 +252,6 @@ func _draw():
 			draw_polyline(hex(pos,96),Color("d4faff"),6,true)
 		if i in state.weed:
 			draw_circle(pos,87,Color("315531"))
-		if i in focus_cells and not i in path:
-			draw_circle(pos,83,Color("ffdb5766"))
-			draw_arc(pos,81,0,TAU,40,Color("fff5be"),5,true)
 		if tool == "sun" and i in state.ice:
 			draw_arc(pos,89,0,TAU,40,Color("fff28b"),9,true)
 		if game.spec(g).mode=="drop" and i == geo.cols[int(i/10.0)][-1] and int(i/10.0) in game.spec(g).target:
@@ -372,13 +365,20 @@ func effects():
 			icon("spark",pos,52,tint)
 	if result.force >= 10 and time<0.65 and not relaxed:
 		var t = time/0.65
+		var center = point(tip_id)
+		for k in (22 if result.mega else 12):
+			var dir = Vector2.from_angle(k*2.4+t*0.52)
+			var radius = (540 if result.mega else 328)*(1.0-pow(1-t,2))*(0.78+0.12*(k%3))
+			var tint = Color(["fff8af","ffaada","8deaff"][k%3],1-t*t)
+			draw_line(center+dir*radius*0.51,center+dir*radius,tint,16*(1-t),true)
+			flower("tybp"[k%4],5,center+dir*radius,76*(1-t*t),tint)
 		draw_arc(point(tip_id),(520 if result.mega else 286)*t,0,TAU,80,Color(1,0.95,0.49,1-t),16,true)
 	for n in range(maxi(0,bonus_count-6),bonus_count):
 		var t = clampf((time-finish_at-n*bonus_delay())/0.57,0,1)
 		var pos = point(bonus_target(n))
 		var origin = Vector2(clampf(pos.x,111,969)-108,pos.y-95*t)
-		draw_string_outline(Kit.BODY,origin,"+500",HORIZONTAL_ALIGNMENT_CENTER,216,64,13,Color("51331e",1-t*t))
-		draw_string(Kit.BODY,origin,"+500",HORIZONTAL_ALIGNMENT_CENTER,216,64,Color("fff697",1-t*t))
+		draw_string_outline(Kit.BODY,origin,"+"+str(game.BONUS),HORIZONTAL_ALIGNMENT_CENTER,216,64,13,Color("51331e",1-t*t))
+		draw_string(Kit.BODY,origin,"+"+str(game.BONUS),HORIZONTAL_ALIGNMENT_CENTER,216,64,Color("fff697",1-t*t))
 
 func face(state,i,pos,factor,alpha,opening):
 	var tint = Color(1,1,1,alpha)
@@ -393,7 +393,11 @@ func face(state,i,pos,factor,alpha,opening):
 			draw_string_outline(Kit.BODY,origin,str(b.hp),HORIZONTAL_ALIGNMENT_CENTER,188,font_size,17,Color("44263d",alpha))
 			draw_string(Kit.BODY,origin,str(b.hp),HORIZONTAL_ALIGNMENT_CENTER,188,font_size,tint)
 		else:
-			icon("cracked" if b.hp==1 else "vase",pos,181*factor,tint)
+			var key = ["broken","cracked","vase"][b.hp-1] if b.kind=="pots" else b.kind
+			icon(key,pos,181*factor,tint)
+			if b.kind in ["crates","snow"]:
+				for k in b.hp:
+					draw_circle(pos+Vector2(21*(k-(b.hp-1)*0.5),37)*factor,8*factor,Color("5d6386",alpha))
 	elif state.tiles[i].has("parcel"):
 		icon("ribbon",pos,156*factor,tint)
 	else:
