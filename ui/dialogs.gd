@@ -440,7 +440,7 @@ func events():
 		row("%s\n%d / %d" % [task[0],count,task[2]],"Получено" if i in p.prizes else "+6 монет",claim.bind(i),i in p.prizes or count < task[2])
 	heading("Цветочная неделя")
 	row("Победы\n%d / 10" % mini(p.season,10),"Получено" if p.weekClaim else "+30 монет",claim.bind(4),p.weekClaim or p.season<10)
-	text_line("Серия  ·  %d   /   +6 монет за каждые 3 победы. Каждый заказ идёт в зачёт раз в день." % p.streak,192,38)
+	text_line("Побед подряд · %d. За каждую +1 Мур на старте, до +3. Каждая третья даёт 6 монет, если это первая победа на заказе за день." % p.streak,240,37)
 	heading("Шкатулки за звёзды")
 	for i in range(1,5):
 		row("25 монет   ·   %d / %d" % [mini(profile.total(),i*45),i*45],"Получено" if i in p.chests else "Забрать",chest.bind(i),i in p.chests or profile.total()<i*45,"star")
@@ -760,29 +760,33 @@ func level():
 	if outfit.charge or outfit.gold or outfit.stars:
 		text_line("Наряд   ·   Мур +%d   ·   Золото +%d%%   ·   Бутоны +%d" % [outfit.charge,outfit.gold,outfit.stars],92,33)
 	text_line("Выбери усилители для старта",70,41)
+	var paw = profile.start_charge(true)-profile.start_charge()
 	for i in 3:
-		var b = button(body,"",6+i*285,y,269,165,toggle_start.bind(i),"paper",45,"",not profile.available(i) or not p.stock[i])
+		var b = button(body,"",6+i*285,y,269,165,toggle_start.bind(i),"paper",45,"",not profile.available(i) or not p.stock[i] or (i==0 and not paw))
 		picture(b,app.TOOL_ICONS[i],22,13,83,83,INK if i==0 else Color.WHITE)
 		label(b,"×"+str(p.stock[i]) if profile.available(i) else "Ур. "+str(profile.OPEN[i]),104,4,150,90,39)
-		label(b,["+3 Мур","6 цветков","2 бутона"][i],7,94,255,60,37)
+		label(b,["Мур полон" if not paw else "+%d Мур" % paw,"6 цветков","2 бутона"][i],7,94,255,60,37)
 		choices.append(b)
 	y += 194
-	var series = mini(3,p.streak)
+	var series = profile.streak_charge()
 	for i in 3:
 		picture(body,"paw",234+i*145,y,105,95,Color("ef8d28" if i<series else "d4c2ad"))
 	y += 101
-	start_base = series+mini(2,p.surprise)+outfit.stars+(2 if g.bloom_rain else 0)
-	start_count = text_line("Серия  ·  %d из 3     Супербутонов на старте  ·  %d" % [series,start_base],92,36)
+	start_base = mini(2,p.surprise)+outfit.stars+(2 if g.bloom_rain else 0)
+	start_count = text_line(start_summary(),92,36)
 	action("Играть",launch,"gold",false,"paw")
 	if profile.available(0):
 		action("Магазин усилителей",go("market"),"paper")
+
+func start_summary():
+	return "Серия +%d Мур   ·   Мур %d/6   ·   Бутонов %d" % [profile.streak_charge(),profile.start_charge(0 in starters),start_base+2*int(2 in starters)]
 
 func toggle_start(i):
 	if i in starters:
 		starters.erase(i)
 	else:
 		starters.append(i)
-	start_count.text = "Серия  ·  %d из 3     Супербутонов на старте  ·  %d" % [mini(3,p.streak),start_base+2*int(2 in starters)]
+	start_count.text = start_summary()
 	choices[i].self_modulate = Color("7debb8") if i in starters else Color.WHITE
 
 func launch():

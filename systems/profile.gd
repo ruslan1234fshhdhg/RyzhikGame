@@ -157,6 +157,12 @@ func retry_help(id, pending = false):
 	var count = p.losses.get(id,0)+int(pending)
 	return 4 if count>=5 else (2 if count>=3 else 0)
 
+func streak_charge():
+	return mini(3,p.streak)
+
+func start_charge(with_paw = false):
+	return mini(6,outfit().charge+streak_charge()+(3 if with_paw else 0))
+
 func begin(id, origin = -1, starters = []):
 	tick()
 	if p.round:
@@ -168,6 +174,8 @@ func begin(id, origin = -1, starters = []):
 	var picked = []
 	for idx in starters:
 		if idx not in [0,1,2] or idx in picked or not available(idx) or not p.stock[idx]:
+			return false
+		if idx==0 and start_charge()==6:
 			return false
 		picked.append(idx)
 	if origin < 0:
@@ -182,15 +190,14 @@ func begin(id, origin = -1, starters = []):
 	g.retry_moves = retry_help(id)
 	g.moves += bonus.moves+g.retry_moves
 	g.limit = g.moves
-	g.charge = bonus.charge
+	g.charge = start_charge(0 in picked)
 	g.gold = bonus.gold
 	g.guide_time = 3 if p.worn.has("face") else 4
-	var gifts = mini(3,p.streak)+bonus.stars+mini(2,p.surprise)
+	var gifts = bonus.stars+mini(2,p.surprise)
 	p.surprise -= mini(2,p.surprise)
 	for idx in picked:
 		p.stock[idx] -= 1
 		match idx:
-			0: g.charge = mini(6,g.charge+3)
 			1: game.plant(g,6,true)
 			2: gifts += 2
 	if gifts:

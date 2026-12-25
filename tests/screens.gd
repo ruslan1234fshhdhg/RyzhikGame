@@ -66,6 +66,8 @@ func run():
 		await capture(key)
 	app.dialog("level",20)
 	await capture("guest")
+	app.popup.toggle_start(0)
+	await capture("charged")
 	app.test_level(10)
 	await capture("rose")
 	app.test_level(15)

@@ -154,8 +154,8 @@ func check_wonders():
 	assert(not test.begin(6,84,[0,0]))
 	assert(test.begin(6,84,[0,1,2]))
 	var g = state.round
-	assert(g.charge==3 and g.gold==15 and g.moves==game.LEVELS[5].moves+1)
-	assert(g.tiles.values().filter(func(tile): return tile.get("star",false)).size()==6)
+	assert(g.charge==5 and g.gold==15 and g.moves==game.LEVELS[5].moves+1)
+	assert(g.tiles.values().filter(func(tile): return tile.get("star",false)).size()==4)
 	assert(state.stock==[4,4,4,5] and state.surprise==0)
 	g.moves = 0
 	var old = state.coins
@@ -283,6 +283,25 @@ func check_balance():
 		assert(not last or not level.difficulty)
 		last = level.difficulty
 	assert(totals==[70,20,10])
+	# Урок до первого пика. Затем в каждой группе из 10 есть два сложных заказа.
+	for block in 10:
+		var region = game.LEVELS.slice(block*10,block*10+10)
+		assert(region.filter(func(l): return l.difficulty==1).size()==2)
+		var peaks = region.filter(func(l): return l.difficulty==2).size()
+		assert(peaks==(0 if block==0 else (2 if block==1 else 1)))
+	for id in 4:
+		assert(game.LEVELS[id].difficulty==0)
+	var run = Profile.new()
+	run.test_profile()
+	for id in [6,5,11]:
+		run.p.streak = 8
+		assert(run.begin(id,2100+id))
+		assert(run.p.round.charge==3 and not run.p.round.get("spawned",0))
+		run.lose()
+		assert(run.start_charge()==0)
+	run.p.worn = {"hat":"crown","toy":"mouse"}
+	run.p.streak = 3
+	assert(run.start_charge()==6 and not run.begin(6,84,[0]) and run.p.stock[0]==5)
 	var tester = Profile.new()
 	tester.test_profile()
 	var state = tester.p

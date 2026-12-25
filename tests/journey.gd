@@ -25,7 +25,8 @@ func _initialize():
 					quit()
 					return
 				attempts += 1
-				assert(player.begin(id,20000000+run*100000+id*100+n))
+				var started = player.begin(id,20000000+run*100000+id*100+n)
+				assert(started)
 				var g = player.p.round
 				var tier = int(g.retry_moves/2.0)
 				tries[tier] += 1
@@ -37,6 +38,7 @@ func _initialize():
 					var result = player.move(path)
 					assert(result!=null)
 					g = result.g
+				print("A ",id," ",game.spec(g).difficulty," ",n," ",int(not game.left(g))," ",g.get("spawned",0)," ",g.retry_moves)
 				if not game.left(g):
 					wins[tier] += 1
 					assert(not player.p.losses.has(id))

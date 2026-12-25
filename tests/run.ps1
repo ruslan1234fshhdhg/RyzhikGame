@@ -61,6 +61,18 @@ try {
     $total = ($wins | Measure-Object -Sum).Sum
     if ($total -lt 7000 -or $total -gt 8500) {throw "Check total wins: $total"}
     Write-Output "PASS balance $total/10000, tiers $wins"
+    if ($Compare) {
+        # Replay real profiles in order, preserving streak bonuses and retry help.
+        $journeys = foreach ($first in 101,131,161,191) {
+            Start-Process -FilePath $Godot -WindowStyle Hidden -PassThru -WorkingDirectory $PWD -ArgumentList "--headless --quit-after 4 --script tests/journey.gd -- $first 26 2500" -RedirectStandardOutput "builds/curve$first.log" -RedirectStandardError "builds/curve$first.err"
+        }
+        foreach ($job in $journeys) {
+            $job.WaitForExit()
+            if ($job.ExitCode) {throw 'Failed: tests/journey.gd'}
+        }
+        node tests/curve.cjs
+        if ($LASTEXITCODE) {throw 'Failed: tests/curve.cjs'}
+    }
     $scenes = @('--fixed-fps','12','--quit-after','6500','--script','tests/scenes.gd')
     Invoke-RyzhikTest 'scenes' (@('--headless') + $scenes) 'PASS all 100 levels'
     if ($Graphics) {
