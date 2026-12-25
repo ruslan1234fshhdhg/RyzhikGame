@@ -3,7 +3,10 @@ extends RefCounted
 const Catalog = preload("res://levels/catalog.gd")
 var LEVELS = preload("res://levels/campaign.gd").LEVELS
 var classic = false
-const BONUS = 900
+const BONUS = 300
+const BLOOM = 10
+const SUPER = 37
+const BloomMove = preload("res://systems/bloom_move.gd")
 const OBSTACLES = ["snow","pots","crates","leaves"]
 const TOOLS = ["paw", "water", "line", "sun"]
 var layouts = {}
@@ -47,14 +50,15 @@ func roll(g, n):
 	return (g.seed * n) >> 32
 
 func flower(g):
-	var color = "tybp"[roll(g, 3 if g.id < 4 else 4)]
-	if not classic and g.get("bias",""):
-		var weight = g.luck
-		if weight>1 and roll(g,100)<int((weight-1)*42):
-			color = g.bias
-		elif weight<1 and color==g.bias and roll(g,100)<30:
-			color = "tybp"[roll(g,3 if g.id<4 else 4)]
-	return {"c": color, "s": 1 + roll(g, 3 if classic else 2) + int(not classic and g.get("luck",1.0)==2.0 and color==g.get("bias",""))}
+	var color_id = "tybp"[roll(g, 3 if g.id < 4 else 4)]
+	if classic:
+		return {"c":color_id,"s":1+roll(g,3)}
+	if g.get("bias","") and roll(g,100)<18:
+		color_id = g.bias
+	return {"c":color_id,"s":1+roll(g,3)}
+
+func stage(value):
+	return clampi(ceili(float(value)/2.0),1,5)
 
 func start(id, origin):
 	var l = LEVELS[id - 1]
@@ -93,7 +97,7 @@ func start(id, origin):
 			g.tiles[i] = {"c":"t", "s":2}
 	if id == 15:
 		for i in [1,11,21,31,41,51,61]:
-			g.tiles[i] = {"c":"y", "s":3}
+			g.tiles[i] = {"c":"y", "s":3 if classic else 6}
 	if not classic:
 		prepare(g)
 	ensure(g)
@@ -101,12 +105,14 @@ func start(id, origin):
 
 func prepare(g):
 	g.charge = 0
-	g.assist = true
+	g.math_version = 7
+	g.blooms = 0
+	g.assist = false
 	g.luck = 1.0
 	g.bias = ""
 	g.limit = g.moves
 	g.bloom_rain = g.id%4==0
-	g.next_weed = weed_target(g)
+	g.next_weed = -1
 	g.rose = -1
 	if g.id>=10 and g.id%3==1:
 		for i in spec(g).pots:
@@ -127,7 +133,7 @@ func plant(g,count,full=false):
 		var i = ids.pop_at(roll(g,ids.size()))
 		if not full:
 			g.tiles[i].star = true
-		g.tiles[i].s = 5
+		g.tiles[i].s = 7 if not full else 9
 
 func weed_target(g):
 	for i in g.weed:
@@ -136,39 +142,32 @@ func weed_target(g):
 				return j
 	return -1
 
+# Не менять уже видимое поле. Дополнительная помощь только по выбору игрока.
 func tune(g):
 	g.bias = ""
-	g.luck = 1.0
-	if not g.assist or g.moves<=0:
-		return
-	var spec_data = spec(g)
-	var mode = spec_data.mode
-	var total = spec_data.target.size() if spec_data.target is Array else spec_data.target
-	var progress = 1.0-float(main_left(g))/maxi(1,total)
-	if spec_data.floor:
-		progress = minf(progress,float(g.score)/spec_data.floor)
-	var spent = 1.0-float(g.moves)/maxi(1,g.limit)
-	if progress>=0.8 and spent<0.5:
-		g.luck = 0.7
-	elif g.moves<=3 and progress>=0.70:
-		g.luck = 2.0
-	elif progress<spent:
-		g.luck = 1.65
-	if g.luck==1:
-		return
-	if mode in ["t","y","b","p"] and main_left(g):
-		g.bias = mode
-	elif g.luck>1:
-		for i in g.block:
-			if g.block[i].has("c"):
-				g.bias = g.block[i].c
-				return
-		g.bias = "tybp"[roll(g,3 if g.id<4 else 4)]
+	var mode = spec(g).mode
+	if g.assist and g.moves<=3 and g.moves>0 and main_left(g):
+		if mode in ["t","y","b","p"]:
+			g.bias = mode
+		else:
+			for i in g.block:
+				if g.block[i].has("c"):
+					g.bias = g.block[i].c
+					return
+			g.bias = "tybp"[roll(g,3 if g.id<4 else 4)]
 
 func star_at(g,i):
 	return g.tiles.get(i,{}).get("star",false)
 
 func purr_target(g):
+	if spec(g).mode=="drop":
+		for col in geo(g).cols:
+			var below = false
+			for i in col:
+				if below and (i in g.block or color(g,i)):
+					return i
+				if g.tiles.get(i,{}).has("parcel"):
+					below = true
 	for group in [g.weed,g.ice,g.block]:
 		if group:
 			var target = group.keys()[0]
@@ -184,22 +183,8 @@ func purr_target(g):
 			return i
 	return -1
 
-# Подсказка ищет простые пути. Бюджет ограничивает задержку на одноцветных полях.
 func magnet(g):
-	var best = []
-	var stack = options(g)
-	var budget = 12000
-	while stack and budget>0:
-		var path = stack.pop_back()
-		budget -= 1
-		if path.size()>best.size():
-			best = path
-		if not color(g,path[-1]):
-			continue
-		for i in geo(g).near[path[-1]]:
-			if not i in path and target_color(g,i)==color(g,path[0]):
-				stack.append(path+[i])
-	return best
+	return hint(g)
 
 func main_left(g):
 	var l = spec(g)
@@ -227,8 +212,6 @@ func final_score(g):
 func stars(g):
 	if left(g):
 		return 0
-	if not classic and g.moves >= ceili(spec(g).moves*0.32):
-		return 3
 	var rating = 0
 	for t in spec(g).thresholds:
 		if final_score(g) >= t:
@@ -304,7 +287,7 @@ func ensure(g):
 	push_error("Нет связной тройки на поле %d" % g.id)
 	return false
 
-func hint(g):
+func reference_hint(g):
 	var best = []
 	var maximum = 0
 	var layout = geo(g)
@@ -315,17 +298,6 @@ func hint(g):
 			if j in g.ice or j in g.weed or j in g.block or g.tiles[j].has("parcel"):
 				w += 2
 		weights[i] = w
-	if not classic and spec(g).mode=="drop":
-		for col in layout.cols:
-			var below = false
-			for i in col:
-				if below:
-					weights[i] += 9
-					if i in g.block:
-						for j in layout.near[i]:
-							weights[j] += 4
-				elif g.tiles.get(i,{}).has("parcel"):
-					below = true
 	for path in options(g):
 		var c = g.tiles[path[0]].c
 		while path.size() < 9 and path[-1] in g.tiles:
@@ -344,8 +316,6 @@ func hint(g):
 		var points = power(g,path) + path.size()
 		if path[-1] in g.block:
 			points += 22
-		if not classic and spec(g).mode=="mega" and power(g,path)>=15:
-			points += 60
 		if spec(g).mode == c:
 			points += 15
 		for i in path:
@@ -377,7 +347,7 @@ func pour(g, run, bottom, falling):
 		if k < add or i != src[k-add]:
 			falling[i] = add if k < add else i - src[k-add]
 
-func settle(g):
+func settle(g,anchor = -1):
 	var falling = {}
 	for col in geo(g).cols:
 		var run = []
@@ -385,7 +355,7 @@ func settle(g):
 			if run and i != run[-1]+1:
 				pour(g,run,col[-1],falling)
 				run = []
-			if i in g.block:
+			if i == anchor or i in g.block:
 				pour(g,run,col[-1],falling)
 				run = []
 			else:
@@ -438,12 +408,10 @@ func turn(before, path, tool = ""):
 			return null
 	elif not (not classic and path.size()==1 and star_at(before,tip)) and not valid(before,path):
 		return null
+	if not classic:
+		return BloomMove.new().resolve(self,before,path,tool)
 	var g = before.duplicate(true)
 	var force = 0 if tool else power(g,path)
-	var made_star = not classic and not tool and path.size()>=7 and color(before,tip)!=""
-	var activated = not classic and not tool and path.any(func(i): return star_at(before,i))
-	if activated:
-		force = maxi(force,10)
 	var mega = force >= 15
 	var affected = {}
 	var removed = {}
@@ -466,12 +434,6 @@ func turn(before, path, tool = ""):
 				hit(g,tip,force,pending)
 				affected[tip] = true
 			front.merge(radius_cells(g,tip,force))
-			if activated:
-				for i in path:
-					if star_at(before,i):
-						for j in layout.ids:
-							if int(j/10.0)==int(i/10.0) or absf(layout.pos[j].y-layout.pos[i].y)<31:
-								front[j] = true
 		"line":
 			for j in layout.ids:
 				if absf(layout.pos[j].y - layout.pos[tip].y) < 31:
@@ -487,15 +449,11 @@ func turn(before, path, tool = ""):
 						front[j] = true
 				affected[j] = true
 	var depth = 0
-	var cat_hit = -1
-	var released = false
-	var big = int(force>=10)
 	while front or pending:
 		front.merge(pending)
 		pending = {}
 		var grow = {}
 		var damage = {}
-		var echoes = {}
 		var burst = []
 		for i in front:
 			var item = g.tiles.get(i,{})
@@ -509,15 +467,11 @@ func turn(before, path, tool = ""):
 			removed[i] = true
 			burst.append(i)
 			if item:
-				if item.s>=5:
-					big += 1
 				g[item.c] += 1
 				g.tiles.erase(i)
 				g.score += 100 * (depth + 1) + 30 * item.s
 			hit(g,i,2,pending)
 			for j in near[i]:
-				if not classic and item and (item.s>=5 or (i==tip and force>=10)) and item.c==color(g,j):
-					echoes[j] = true
 				grow[j] = grow.get(j,0) + 1
 				var same = item and g.block.get(j,{}).get("c") == item.c
 				damage[j] = damage.get(j,0) + (3 if same else 1)
@@ -528,30 +482,15 @@ func turn(before, path, tool = ""):
 				hit(g,j,damage[j],pending)
 				affected[j] = true
 			if color(g,j):
-				g.tiles[j].s += mini(3 if classic else 2,grow[j])
-				if j in echoes:
-					g.tiles[j].s += 1
-				if g.tiles[j].s > 5 or (j in echoes and g.tiles[j].s>=5):
+				g.tiles[j].s += mini(3,grow[j])
+				if g.tiles[j].s > 5:
 					pending[j] = true
 		if burst:
 			waves.append(burst)
-		if not classic and not pending and cat_hit<0:
-			g.charge = mini(6,g.charge+big)
-			big = 0
-			if g.charge>=6:
-				cat_hit = purr_target(g)
-				if cat_hit>=0:
-					g.charge = 0
-					affected[cat_hit] = true
-					if cat_hit in g.block:
-						g.block[cat_hit].hp = 1
-						hit(g,cat_hit,99,pending)
-					else:
-						pending[cat_hit] = true
 		front = pending
 		pending = {}
 		depth += 1
-	if classic and not tool and g.weed and g.weed.size() == before.weed.size():
+	if not tool and g.weed and g.weed.size() == before.weed.size():
 		var candidates = []
 		var weeds = g.weed.keys()
 		weeds.sort()
@@ -562,25 +501,115 @@ func turn(before, path, tool = ""):
 		if candidates:
 			g.weed[candidates[roll(g,candidates.size())]] = 1
 	g.score += force * 25
-	if not classic:
-		if not tool and g.weed and g.weed.size()==before.weed.size() and before.next_weed>=0:
-			g.weed[before.next_weed] = 1
-		tune(g)
 	var falling = settle(g)
-	if not classic:
-		if made_star and color(g,tip):
-			g.tiles[tip].star = true
-			g.tiles[tip].s = 5
-		elif made_star:
-			plant(g,1)
-		if g.rose>=0 and not g.rose in g.block:
-			released = true
-			g.rose = -1
-			plant(g,2)
-		if g.bloom_rain and not tool and g.turn%3==0:
-			plant(g,1)
-		g.next_weed = weed_target(g)
 	var win = left(g) == 0
 	var shuffled = not win and ensure(g)
-	return {"g":g,"cat_hit":cat_hit,"new_star":made_star,"released":released,"activated":activated, "force":force, "mega":mega, "win":win, "waves":waves,
+	return {"g":g,"force":force, "mega":mega, "win":win, "waves":waves,
 		"affected":affected.keys(), "falling":falling, "shuffled":shuffled, "points":g.score-before.score}
+
+# Подсказка учитывает конец пути и проверяет результат нескольких разных ходов.
+func hint(g):
+	if classic:
+		return reference_hint(g)
+	var mode = spec(g).mode
+	var layout = geo(g)
+	var impact = {}
+	var candidates = {}
+	var taps = []
+	var last = g.moves==1
+	for i in layout.ids:
+		var w = 0
+		for j in layout.near[i]:
+			if j in g.block:
+				w += 9 if mode in OBSTACLES or mode in ["drop","buds"] else 2
+			elif j in g.ice or j in g.weed:
+				w += 8 if mode in ["ice","weed"] else 1
+			elif g.tiles[j].get("s",0)>=7:
+				w += 6
+		impact[i] = w
+		if star_at(g,i):
+			taps.append([i])
+	if mode=="drop":
+		for col in layout.cols:
+			var below = false
+			for i in col:
+				if below:
+					impact[i] += 65
+					for j in layout.near[i]:
+						impact[j] += 14
+				if g.tiles.get(i,{}).has("parcel"):
+					below = true
+	var routes = []
+	for path in options(g):
+		var c = color(g,path[0])
+		var strength = power(g,path)
+		var weight = 0
+		for i in path:
+			weight += 9*int(i in g.ice or i in g.weed)+14*int(star_at(g,i))
+		while true:
+			var end = path[-1]
+			var value = strength + weight + impact[end] + 8*int(strength>=BLOOM) + 32*int(path.size()>=7)
+			if end in g.block:
+				value += 45
+			if mode==c:
+				value += 7*path.size()
+			if strength>=SUPER:
+				value += 180 if mode=="mega" else 60
+			if value>candidates.get(end,0):
+				candidates[end] = value
+				routes.append([value,path.duplicate()])
+			if not color(g,end) or path.size()>=16:
+				break
+			var pick = -1
+			var best = 0
+			for i in layout.near[end]:
+				if not i in path and target_color(g,i)==c:
+					var v = 12 if i in g.block else g.tiles[i].s
+					if v>best:
+						best = v
+						pick = i
+			if pick<0:
+				break
+			path.append(pick)
+			strength += g.tiles.get(pick,{}).get("s",0)
+			weight += 9*int(pick in g.ice or pick in g.weed)+14*int(star_at(g,pick))
+	routes.sort_custom(func(a,b):return a[0]>b[0])
+	var check = []
+	for entry in routes:
+		if entry[0]!=candidates[entry[1][-1]]:
+			continue
+		check.append(entry[1])
+		if check.size()>=(12 if last else 2):
+			break
+	if check and color(g,check[0][-1]):
+		var backwards = check[0].duplicate()
+		backwards.reverse()
+		if not backwards in check:
+			check.append(backwards)
+	check.append_array(taps)
+	if last and routes:
+		var top = routes[0][1]
+		for length in range(3,top.size()):
+			check.append(top.slice(0,length))
+			check.append(top.slice(top.size()-length))
+	var choice = []
+	var highest = -INF
+	for path in check:
+		var r = turn(g,path)
+		if r.win:
+			return path
+		var value = r.points+90*int(r.new_star)
+		if mode!="score":
+			value -= main_left(r.g)*(6000 if mode in ["drop","mega","buds"] else 650)
+		if mode in OBSTACLES or mode in ["buds","drop"]:
+			for block in r.g.block.values():
+				value -= block.hp*(75 if mode=="buds" else 280)
+		if mode=="drop":
+			for col in layout.cols:
+				for i in col:
+					if r.g.tiles.get(i,{}).has("parcel"):
+						value -= (col[-1]-i)*950
+		if value>highest:
+			highest = value
+			choice = path
+	return choice

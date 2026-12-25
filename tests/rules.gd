@@ -137,6 +137,7 @@ func run():
 	for hits in 3:
 		pots = game.turn(pots,[3],"paw").g
 		assert(pots.block.get(3,{}).get("hp",0)==2-hits)
+	check_math()
 	check_wonders()
 	print("PASS rules, goals, lives, economy, pet, recovery, migration")
 	quit()
@@ -177,6 +178,8 @@ func check_wonders():
 	r = game.turn(ice,game.hint(ice))
 	assert(r.cat_hit>=0 and r.g.charge==0)
 	var weed = game.start(28,342)
+	weed.turn = 2
+	weed.next_weed = game.weed_target(weed)
 	assert(weed.next_weed>=0)
 	for path in game.options(weed):
 		r = game.turn(weed,path)
@@ -189,4 +192,76 @@ func check_wonders():
 		r = game.turn(rose,[rose.rose],"paw")
 		rose = r.g
 	assert(r.released and rose.rose==-1)
-	assert(game.valid(rose,game.magnet(rose)))
+	var suggestion = game.hint(rose)
+	assert(game.turn(rose,suggestion))
+
+func check_math():
+	var g = game.start(2,5297)
+	var row = [10,11,12]
+	for i in g.tiles:
+		g.tiles[i] = {"c":"b","s":1}
+	for i in row:
+		g.tiles[i] = {"c":"t","s":3}
+	var copy = g.duplicate(true)
+	var r = game.turn(g,row)
+	assert(g==copy and r.g.tiles[12].s==9 and r.points==90 and not r.blooms)
+	assert(r.g.tiles[13].s==1 and r.g.t==2)
+	g.tiles[10].s = 4
+	r = game.turn(g,row)
+	assert(r.force==10 and r.points==200 and r.blooms==1 and r.g.tiles[13].s==4)
+	g.tiles[13].s = 7
+	g.tiles[14].s = 7
+	r = game.turn(g,row)
+	assert(r.blooms==3 and r.points==430 and r.g.charge==3)
+	for i in g.tiles:
+		g.tiles[i] = {"c":"y","s":1}
+	for i in [10,11,12,13,14]:
+		g.tiles[i] = {"c":"t","s":7}
+	g.tiles[10].s = 8
+	row = [10,11,12,13,14]
+	r = game.turn(g,row)
+	assert(not r.mega and r.g.tiles[15].s==4 and r.g.tiles[16].s==1)
+	g.tiles[10].s = 9
+	r = game.turn(g,row)
+	assert(r.mega and r.force==37 and r.g.tiles[15].s==7 and r.g.tiles[16].s==4)
+	assert(r.points==840 and r.g.mega==1)
+	g.tiles[15].star = true
+	g.tiles[15].s = 7
+	g.tiles[16].star = true
+	g.tiles[16].s = 7
+	r = game.turn(g,row)
+	assert(r.activated and r.crosses.size()==2)
+	assert(not game.turn(g,[15,16]) and game.turn(g,[15]).activated)
+	var buds = game.start(4,1004)
+	var link = [22,21,20,10,0,1,12,13]
+	for i in link.slice(0,7):
+		buds.tiles[i] = {"c":"t","s":2}
+	buds.block[13].hp = 22
+	r = game.turn(buds,link)
+	assert(r.new_star and r.g.block[13].hp==8)
+	assert(r.g.tiles.values().filter(func(f):return f.get("star",false)).size()==3)
+	var win = game.start(3,5297)
+	win.y = game.spec(win).target
+	assert(not game.left(win) and game.stars(win)==1)
+	assert(game.final_score(win)==win.moves*game.BONUS)
+	var old = Profile.new()
+	var data = old.fresh()
+	data.round = win
+	data.round.erase("math_version")
+	data.round.erase("blooms")
+	data.name = "Кот"
+	old.migrate(data)
+	assert(not old.p.round and old.p.result.id==3 and old.p.lives==5)
+	for sample in [[3,5297],[4,1004],[7,1233],[8,3833],[16,2372]]:
+		g = game.start(sample[0],sample[1])
+		while g.moves and game.left(g):
+			var suggested = game.hint(g)
+			assert(suggested==game.magnet(g))
+			r = game.turn(g,suggested)
+			assert(r and r.g.turn==g.turn+1)
+			for item in r.g.tiles.values():
+				assert(item.has("parcel") or (item.s>=1 and item.s<=9))
+			g = r.g
+		assert(not game.left(g))
+		print("REPLAY ",sample," ",g.turn," ходов, осталось ",game.left(g)," очки ",g.score)
+	print("PASS bloom math, previews, rewards, saves")

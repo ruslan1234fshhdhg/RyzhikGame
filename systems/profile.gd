@@ -57,6 +57,19 @@ func migrate(data):
 	if p.round and not p.round.has("charge"):
 		game.prepare(p.round)
 		p.round.limit = game.spec(p.round).moves
+	if p.round and not p.round.has("math_version"):
+		var g = p.round
+		g.math_version = 7
+		g.assist = p.settings.get("adaptive",false)
+		g.bias = ""
+		g.blooms = g.mega
+		g.next_weed = game.weed_target(g) if g.turn else -1
+		for f in g.tiles.values():
+			if f.has("s"):
+				f.s = mini(9,2*f.s-1)
+		if not game.left(g):
+			tick()
+			win()
 	if not p.settings.has("music"):
 		p.settings.music = p.settings.audio
 
@@ -156,7 +169,7 @@ func begin(id, origin = -1, starters = []):
 	p.round = game.start(id,origin)
 	var g = p.round
 	var bonus = outfit()
-	g.assist = p.settings.get("adaptive",true)
+	g.assist = p.settings.get("adaptive",false)
 	g.starters = picked
 	g.moves += bonus.moves
 	g.limit = g.moves

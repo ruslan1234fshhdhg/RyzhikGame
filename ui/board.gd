@@ -65,7 +65,7 @@ func cancel():
 	changed.emit(path,false)
 	queue_redraw()
 
-func hint(full = true):
+func hint(_full = true):
 	if result or pointer != -2 or not g.moves:
 		return
 	tool = ""
@@ -75,8 +75,8 @@ func hint(full = true):
 		if not game.valid(g,path):
 			lesson = false
 	if not lesson:
-		path = game.magnet(g) if not full else game.hint(g)
-		lesson = teach and not g.log
+		path = game.hint(g)
+		lesson = teach and not g.log and path.size()>1
 	guide = true
 	changed.emit(path,true)
 	queue_redraw()
@@ -157,8 +157,8 @@ func buzz(ms, strength):
 
 func animate(r,tip):
 	rest = position
-	shaken = not relaxed and (r.force>=10 or r.waves.size()>=3)
-	if r.force>=10 or r.waves.size()>=3:
+	shaken = not relaxed and (r.blooms>=1 or r.activated)
+	if r.blooms>=1 or r.activated:
 		buzz(50 if r.mega else 32,0.78)
 
 	result = r
@@ -222,8 +222,7 @@ func _process(delta):
 				while bonus_count < count:
 					if not bonus_count:
 						finale.emit()
-					for idx in range(bonus_count,targets.size(),maxi(1,result.g.moves)):
-						burst(point(targets[idx]),7,0.78,Color("ffde54"),time+0.12)
+					burst(point(bonus_target(bonus_count)),9,0.78,Color("ffde54"),time+0.12)
 					bonus_count += 1
 				bonus.emit(result.g.moves-bonus_count,result.g.score+game.BONUS*bonus_count)
 			if targets and time < finish_at + bonus_delay()*(result.g.moves-1)+0.58:
@@ -294,6 +293,13 @@ func _draw():
 		draw_arc(tip,98+5*pulse,0,TAU,56,Color("fffebb"),7,true)
 		for n in 3:
 			icon("spark",tip+Vector2.from_angle(elapsed*2+n*TAU/3)*91,38)
+	if not result and path.size()>=3:
+		var endpoint = path[-1]
+		var strength = game.power(g,path)
+		if strength>=game.BLOOM and not g.block.has(endpoint):
+			for i in game.radius_cells(g,endpoint,15 if strength>=game.SUPER else 10):
+				if not i in path:
+					draw_arc(point(i),82,0,TAU,36,Color(1,0.93,0.62,0.76),5,true)
 	if not result and g.get("next_weed",-1)>=0:
 		var risk = point(g.next_weed)
 		draw_arc(risk,81+5*pulse,0,TAU,36,Color("ffb735"),9,true)
@@ -306,6 +312,9 @@ func _draw():
 			tile(state,i,falling,pulse)
 	for i in priority:
 		tile(state,i,falling,pulse)
+	if guide and path.size()>=3 and not lesson:
+		icon("paw",point(path[0])+Vector2(-19,-56),87,Color("fff3cf"))
+		icon("star",point(path[-1])+Vector2(-14,-58),83)
 	if guide and lesson and not relaxed:
 		var t = fposmod(elapsed*1.95,path.size()+1.0)
 		var n = mini(path.size()-1,floori(t))
@@ -353,12 +362,6 @@ func tile(state,i,falling,pulse):
 		draw_circle(pos,111*factor,Color(1,0.95,0.53,0.48*sin(progress*PI)))
 	elif result and i in result.affected and i in g.block and not relaxed:
 		pos.x += sin(time*54)*maxf(0,1-time*3)*12
-	if falling and targets and bonus_count and not relaxed and i in targets:
-		var hit_at = finish_at + (targets.find(i)%maxi(1,result.g.moves))*bonus_delay()
-		var glow = clampf((time-hit_at)/0.38,0,1)
-		alpha *= 1-glow
-		factor *= 1+sin(glow*PI)*0.46
-		opening = 5 if glow>0 else opening
 	if alpha > 0.01:
 		face(state,i,pos,factor,alpha,opening)
 	if i in state.ice:
@@ -367,7 +370,7 @@ func tile(state,i,falling,pulse):
 		draw_set_transform(Vector2.ZERO)
 	if i in state.weed:
 		icon("ivy",point(i),190,Color(1,1,1,0.9))
-	if marks and not result and game.color(state,i):
+	if (marks or (path and i in path)) and not result and game.color(state,i):
 		var tag = pos+Vector2(40,39)
 		draw_circle(tag,25,Color("173950",alpha))
 		draw_string(Kit.BODY,tag+Vector2(-28,14),str(state.tiles[i].s),HORIZONTAL_ALIGNMENT_CENTER,56,39,Color(1,1,1,alpha))
@@ -383,6 +386,12 @@ func effects():
 				draw_set_transform(shard,t*10+n)
 				draw_colored_polygon(PackedVector2Array([Vector2(-13,15),Vector2(5,-30),Vector2(16,6)]),Color("caffff",1-t))
 			draw_set_transform(Vector2.ZERO)
+	if result.activated and not relaxed and time<0.54:
+		for i in result.crosses:
+			var center = point(i)
+			var glow = Color(1,0.86,0.44,sin(time*PI/0.54)*0.82)
+			draw_line(Vector2(0,center.y),Vector2(size.x,center.y),glow,17,true)
+			draw_line(Vector2(center.x,65),Vector2(center.x,1345),glow,17,true)
 	if result.cat_hit>=0 and time<fall_at:
 		var t = clampf(time/fall_at,0,1)
 		var dest = point(result.cat_hit)
@@ -390,11 +399,10 @@ func effects():
 		icon("happy",jump,265)
 		icon("pad",jump+Vector2(85,65),129)
 	if bonus_count and targets and not relaxed:
-		for idx in targets.size():
-			var n = idx%maxi(1,result.g.moves)
+		for n in range(maxi(0,bonus_count-6),bonus_count):
 			var t = (time-finish_at-n*bonus_delay())/0.42
 			if t>=0 and t<1:
-				var dest = point(targets[idx])
+				var dest = point(bonus_target(n))
 				var pos = Vector2(125,-32).lerp(dest,minf(1,t*3))
 				draw_line(pos.lerp(dest,0.4),dest,Color(1,0.88,0.23,1-t),9,true)
 				icon("bee",pos,107,Color(1,1,1,1-t*t))
@@ -424,7 +432,7 @@ func effects():
 		else:
 			draw_circle(pos,34,Color(1,0.95,0.4,(1-t)*0.3))
 			icon("spark",pos,52,tint)
-	if result.force >= 10 and time<0.65 and not relaxed:
+	if (result.blooms or result.activated) and time<0.65 and not relaxed:
 		var t = time/0.65
 		var center = point(tip_id)
 		for k in (22 if result.mega else 12):
@@ -463,10 +471,11 @@ func face(state,i,pos,factor,alpha,opening):
 		icon("ribbon",pos,156*factor,tint)
 	else:
 		var f = state.tiles[i]
-		var side = (133+f.s*9)*factor
-		if f.s >= 4:
+		var size_stage = game.stage(f.s)
+		var side = (131+f.s*5)*factor
+		if f.s >= 7:
 			draw_circle(pos,84*factor,Color(1,0.83,0.37,0.28*alpha))
-			if f.s == 5:
+			if f.s == 9:
 				draw_arc(pos,81*factor,0,TAU,40,Color("fff8b6",alpha),5,true)
 		if f.get("star",false):
 			draw_circle(pos,82*factor,Color("ffd960",0.48*alpha))
@@ -476,7 +485,7 @@ func face(state,i,pos,factor,alpha,opening):
 			var stretch = 0.12*maxf(0,1-(elapsed-highlight_at)*5) if i==highlight and i in path and not relaxed else 0.0
 			if stretch:
 				draw_set_transform(pos,0,Vector2(1+stretch,1-stretch))
-			flower(f.c,maxi(f.s,opening),Vector2.ZERO if stretch else pos,side,tint)
+			flower(f.c,maxi(size_stage,opening),Vector2.ZERO if stretch else pos,side,tint)
 			if stretch:
 				draw_set_transform(Vector2.ZERO)
 

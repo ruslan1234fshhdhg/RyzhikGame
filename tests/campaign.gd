@@ -33,7 +33,7 @@ func run():
 					break
 				assert(g.tiles.size()+g.block.size()==geo.ids.size())
 				var path = game.hint(g)
-				assert(path.size()>=3)
+				assert(game.valid(g,path) or (path.size()==1 and game.star_at(g,path[0])))
 				var result = game.turn(g,path)
 				assert(result and result.g.moves==g.moves-1)
 				g = result.g

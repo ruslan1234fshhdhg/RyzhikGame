@@ -134,14 +134,14 @@ func build():
 			cat("watch")
 			for i in 5:
 				picture(body,"t",37+161*i,y,136,136).texture = flower("t",i+1)
-				label(body,i+1,36+161*i,y+129,136,63,41)
+				label(body,["1–2","3–4","5–6","7–8","9"][i],36+161*i,y+129,136,63,41)
 			y += 204
 			text_line("7 цветов дают радужный бутон. Нажми на него для удара крестом. За 6 вспышек котёнок поможет лапкой.",195,38)
-			text_line("Сложи силу цветов. От 10 — взрыв, от 15 — мегацветение.",127,40)
+			text_line("До 10 цветы объединятся. От 10 соседи получат +3. От 37 ближний круг получит +6, второй +3.",196,38)
 			text_line(app.tip(p.round),189)
 			var ts = app.game.spec(p.round).thresholds
-			text_line("Три звезды за экономию ходов, если останется минимум %d." % ceili(app.game.spec(p.round).moves*0.32),130,38)
-			text_line("Пороги звёзд\n%d   /   %d   /   %d" % ts,136,42)
+			text_line("За заказ получишь звезду. Остальные зависят от очков. Пчёлы добавят по 300 за ход.",184,38)
+			text_line("Две звезды от %d\nТри звезды от %d" % [ts[1],ts[2]],136,42)
 			action("Попробовать",app.dismiss)
 			action("Показать цепочку",reveal,"mint",false,"hint")
 		"win": victory()
@@ -198,22 +198,22 @@ func build():
 			action("Звук включён" if p.settings.audio else "Звук выключен",sound,"mint",false,"sound" if p.settings.audio else "mute")
 			action("Музыка включена" if p.settings.music else "Музыка выключена",music,"mint",false,"sound" if p.settings.music else "mute")
 			for key in ["auto_hint","marks","calm","vibrate","magnet","adaptive"]:
-				var on = p.settings.get(key,key in ["auto_hint","vibrate","magnet","adaptive"])
+				var on = p.settings.get(key,key in ["auto_hint","vibrate","magnet"])
 				row({"adaptive":"Баланс цветов","vibrate":"Вибрация","magnet":"Притяжение цветов","auto_hint":"Автоподсказки","marks":"Сила на цветах","calm":"Меньше эффектов"}[key],"Вкл." if on else "Выкл.",preference.bind(key))
-			text_line("Баланс цветов меняет частоту целевого цвета по темпу игры. Настройка действует со следующего уровня.",174,36)
+			text_line("Баланс цветов помогает в последние три хода. Начнёт действовать со следующего заказа.",174,36)
 			action("Как играть",go("help"),"paper",false,"hint")
 			action("Отчёт о проблеме",go("report"),"paper",false,"mail")
 			if OS.is_debug_build():
 				action("Панель разработчика  ·  F10",app.developer,"paper")
 			if profile.sandbox:
 				action("Вернуться в свой профиль",app.leave_test)
-			text_line("Версия 0.6.0   ·   "+("Тестовый профиль" if profile.sandbox else ("Сохранено на устройстве" if app.saving_ok else "Ошибка сохранения")),91,35)
+			text_line("Версия 0.7.0   ·   "+("Тестовый профиль" if profile.sandbox else ("Сохранено на устройстве" if app.saving_ok else "Ошибка сохранения")),91,35)
 		"help":
 			title = "Как играть"
 			text_line("Соедини от трёх соседних цветов одного вида. Веди обратно, чтобы убрать звено. Отпусти за полем для отмены.",248)
-			text_line("Сила зависит от размера цветов. Сила 10 вызывает взрыв в конце цепочки, 15 даёт мегацветение. После пятой стадии цветок раскроется сам.",301)
-			text_line("Для победы выполни цель справа вверху. Нажми на неё, чтобы узнать подробности. За каждый оставшийся ход получишь 900 очков.",255)
-			text_line("Медаль показывает, сколько очков осталось набрать. Для победы выполни все цели.",200)
+			text_line("Сила складывается на последнем цветке. До 10 он растёт. От 10 зацветает и даёт соседям +3. От 37 даёт +6 рядом и +3 через клетку.",301)
+			text_line("Для победы выполни цель справа вверху. Нажми на неё, чтобы узнать подробности. За каждый оставшийся ход прилетит пчела и добавит 300 очков.",255)
+			text_line("Очки нужны для победы в заказах с медалью. В остальных они определяют звёзды.",200)
 			action("Понятно",app.dismiss)
 		"report": report()
 		"developer": developer()
@@ -234,7 +234,7 @@ func music():
 	app.dialog("settings")
 
 func preference(key):
-	p.settings[key] = not p.settings.get(key,key in ["auto_hint","vibrate","magnet","adaptive"])
+	p.settings[key] = not p.settings.get(key,key in ["auto_hint","vibrate","magnet"])
 	app.save()
 	app.refresh()
 	app.dialog("settings")
@@ -254,7 +254,7 @@ func victory():
 	score.create_tween().tween_property(score,"scale",Vector2.ONE,0.42).from(Vector2.ONE*0.58).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	y += 165
 	if r.moves:
-		text_line("За оставшиеся ходы  +%d очков" % (r.moves*app.game.BONUS),70,41)
+		text_line("Пчёлы  ·  %d × %d = +%d очков" % [r.moves,app.game.BONUS,r.moves*app.game.BONUS],70,41)
 	picture(body,"coin",280,y,80,80)
 	label(body,"+"+str(r.coins*(2 if r.doubled else 1)),364,y,218,80,56)
 	y += 108
