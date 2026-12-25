@@ -17,6 +17,8 @@ func soundtrack(on, board):
 		music = AudioStreamPlayer.new()
 		add_child(music)
 		music.volume_db = -16
+		music.finished.connect(restart_track)
+	music_on = on
 	if not on:
 		music.stop()
 		return
@@ -39,31 +41,30 @@ func effect(kitten = false):
 	player.finished.connect(player.queue_free)
 	player.play()
 
-var tones = {}
 var enabled = true
+var music_on = false
+const POP = preload("res://assets/audio/pop.wav")
+const CRACK = preload("res://assets/audio/crystal.wav")
+const WIN = preload("res://assets/audio/flourish.wav")
 
-func play(notes, duration = 0.19):
-	if not enabled or DisplayServer.get_name() == "headless":
+func restart_track():
+	if music_on and is_inside_tree() and music.stream:
+		music.play()
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_RESUMED and music and not music.playing:
+		restart_track()
+
+func cue(stream, pitch = 1.0, volume = -9):
+	if DisplayServer.get_name()=="headless" or not (music_on if stream==WIN else enabled):
 		return
-	for i in notes.size():
-		var hz = int(notes[i])
-		var key = Vector2(hz,duration)
-		if not key in tones:
-			var wav = AudioStreamWAV.new()
-			wav.mix_rate = 22050
-			wav.format = AudioStreamWAV.FORMAT_16_BITS
-			var data = PackedByteArray()
-			var count = int(wav.mix_rate*duration)
-			data.resize(count*2)
-			for k in count:
-				var t = float(k)/wav.mix_rate
-				var env = minf(1,t*110)*pow(1-t/duration,2.4)
-				var phase = t*TAU*hz
-				data.encode_s16(k*2,int(5400*env*(sin(phase)+0.13*sin(phase*2.01))))
-			wav.data = data
-			tones[key] = wav
-		var player = AudioStreamPlayer.new()
-		add_child(player)
-		player.stream = tones[key]
-		player.finished.connect(player.queue_free)
-		player.create_tween().tween_callback(player.play).set_delay(i*0.073)
+	var player = AudioStreamPlayer.new()
+	add_child(player)
+	player.stream = stream
+	player.volume_db = volume
+	player.pitch_scale = pitch
+	player.finished.connect(player.queue_free)
+	player.play()
+
+func link(count):
+	cue(POP,pow(2.0,minf(count-1,24)/12.0),-8)

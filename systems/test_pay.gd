@@ -1,5 +1,6 @@
 extends RefCounted
 
+const SPECIAL = {6:["120 монет",79],7:["Открыть копилку",99],8:["Зимний колпак",99],9:["Шапочка пчёлки",129]}
 const PACKS = [[10,59],[55,279],[120,549],[250,999],[600,1990],[25,99]]
 var pending = -1
 var serial = 0
@@ -12,6 +13,24 @@ func finish(p, accepted):
 	var i = pending
 	pending = -1
 	if not accepted or i < 0 or serial <= p.receipt or (i == 5 and p.items.has("starter")):
+		return false
+	if i in SPECIAL:
+		match i:
+			6: p.coins += 120
+			7:
+				if not p.jar:
+					return false
+				p.coins += p.jar
+				p.jar = 0
+			8,9:
+				var key = "santa" if i==8 else "beehat"
+				if key in p.items:
+					return false
+				p.items[key] = true
+				p.worn.hat = key
+		p.receipt = serial
+		return true
+	if i>=PACKS.size():
 		return false
 	p.receipt = serial
 	p.gems += PACKS[i][0]

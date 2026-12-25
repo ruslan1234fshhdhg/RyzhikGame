@@ -46,7 +46,7 @@ func run():
 	var ms = profile.now()
 	assert(not p.gems and not profile.begin(2))
 	assert(profile.begin(1,1001))
-	assert(not profile.move([11,21,32,41,51]).win)
+	assert(not profile.move(game.hint(p.round)).win)
 	while p.round and p.round.moves:
 		assert(profile.move(game.hint(p.round)))
 	assert(p.result and p.result.moves>0)
@@ -90,7 +90,7 @@ func run():
 	assert(profile.feed(false,ms) and not profile.feed(false,ms))
 	assert(profile.feed(true,ms) and profile.hungry(ms+profile.MEAL))
 	p.coins = 2000
-	for i in range(1,60):
+	for i in range(1,59):
 		assert(profile.feed(false,ms+i*profile.MEAL))
 	assert(profile.age()==4 and p.meals==60)
 	assert(profile.wear("mouse") and p.worn.toy=="mouse")
@@ -137,5 +137,56 @@ func run():
 	for hits in 3:
 		pots = game.turn(pots,[3],"paw").g
 		assert(pots.block.get(3,{}).get("hp",0)==2-hits)
+	check_wonders()
 	print("PASS rules, goals, lives, economy, pet, recovery, migration")
 	quit()
+
+func check_wonders():
+	var test = Profile.new()
+	test.test_profile()
+	var state = test.p
+	assert(test.parcel("coins") and not test.parcel("ad"))
+	assert(state.surprise==2 and state.diary.size()==1)
+	state.streak = 2
+	state.worn = {"neck":"scarf","hat":"roses"}
+	assert(not test.begin(6,84,[0,0]))
+	assert(test.begin(6,84,[0,1,2]))
+	var g = state.round
+	assert(g.charge==3 and g.gold==15 and g.moves==game.LEVELS[5].moves+1)
+	assert(g.tiles.values().filter(func(tile): return tile.get("star",false)).size()==6)
+	assert(state.stock==[4,4,4,5] and state.surprise==0)
+	g.moves = 0
+	var old = state.coins
+	assert(test.more(90) and state.coins==old-90 and not test.more(0))
+	test.lose()
+	assert(not state.streak)
+	assert(test.begin(5,45))
+	state.round.block.clear()
+	state.round.score = 999999
+	assert(test.win() and 5 in state.album and state.jar==25)
+	pay.request(state,7)
+	assert(pay.finish(state,true) and not state.jar and not pay.finish(state,true))
+	pay.request(state,8)
+	assert(pay.finish(state,true) and state.worn.hat=="santa")
+	assert(test.begin(15,100))
+	var r = test.move([1,11,21,31,41,51,61])
+	assert(r.new_star and game.star_at(r.g,61))
+	assert(test.move([61]).activated)
+	var ice = game.start(6,102)
+	ice.charge = 6
+	r = game.turn(ice,game.hint(ice))
+	assert(r.cat_hit>=0 and r.g.charge==0)
+	var weed = game.start(28,342)
+	assert(weed.next_weed>=0)
+	for path in game.options(weed):
+		r = game.turn(weed,path)
+		if r.g.weed.size()>weed.weed.size():
+			assert(weed.next_weed in r.g.weed)
+			break
+	var rose = game.start(10,110)
+	assert(rose.rose>=0)
+	for n in 3:
+		r = game.turn(rose,[rose.rose],"paw")
+		rose = r.g
+	assert(r.released and rose.rose==-1)
+	assert(game.valid(rose,game.magnet(rose)))

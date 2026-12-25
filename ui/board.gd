@@ -31,7 +31,12 @@ var teach = false
 var finish_at = 0.0
 var bonus_count = 0
 var targets = []
-var wave_gap = 0.16
+var wave_gap = 0.15
+var haptics = true
+var attract = true
+var rest = Vector2.ZERO
+var shaken = false
+signal finale
 var tip_id = -1
 var highlight = -1
 var highlight_at = 0.0
@@ -70,10 +75,8 @@ func hint(full = true):
 		if not game.valid(g,path):
 			lesson = false
 	if not lesson:
-		path = game.hint(g)
+		path = game.magnet(g) if not full else game.hint(g)
 		lesson = teach and not g.log
-		if not full and not lesson:
-			path = path.slice(0,3)
 	guide = true
 	changed.emit(path,true)
 	queue_redraw()
@@ -92,7 +95,8 @@ func press(pt, index):
 	if path:
 		last = pt
 		pointer = index
-		tone.emit([392])
+		tone.emit(1)
+		buzz(9,0.25)
 		changed.emit(path,false)
 		queue_redraw()
 
@@ -106,11 +110,13 @@ func slide(pt, index):
 			continue
 		var updated = game.extend(g,path,i)
 		if updated.size() != path.size():
+			if updated.size()>path.size():
+				buzz(9,0.25)
 			path = updated
 			highlight = i
 			highlight_at = elapsed
 			changed.emit(path,false)
-			tone.emit([330*pow(1.09,mini(15,path.size()))])
+			tone.emit(path.size())
 			queue_redraw()
 	last = pt
 
@@ -119,7 +125,7 @@ func release(pt,index):
 		return
 	slide(pt,index)
 	pointer = -2
-	if not Rect2(Vector2.ZERO,size).has_point(pt) or path.size() < 3:
+	if not Rect2(Vector2.ZERO,size).has_point(pt) or (path.size() < 3 and not (path.size()==1 and game.star_at(g,path[0]))):
 		cancel()
 		return
 	submitted.emit(path)
@@ -145,7 +151,16 @@ func _gui_input(event):
 		elif event is InputEventMouseMotion:
 			slide(event.position,-1)
 
+func buzz(ms, strength):
+	if haptics and OS.has_feature("mobile") and DisplayServer.has_feature(DisplayServer.FEATURE_TOUCHSCREEN):
+		Input.vibrate_handheld(ms,strength)
+
 func animate(r,tip):
+	rest = position
+	shaken = not relaxed and (r.force>=10 or r.waves.size()>=3)
+	if r.force>=10 or r.waves.size()>=3:
+		buzz(50 if r.mega else 32,0.78)
+
 	result = r
 	tip_id = tip
 	lesson = false
@@ -194,13 +209,21 @@ func _process(delta):
 	if result:
 		var wave = int(time/wave_gap)
 		time += delta*(2.5 if relaxed else 1.0)
+		if shaken:
+			position = rest + Vector2(sin(time*91),sin(time*127))*maxf(0,1-time/0.32)*(12 if result.mega else 6)
+			if time>=0.32:
+				position = rest
+				shaken = false
 		if int(time/wave_gap) > wave and wave+1 < result.waves.size():
-			tone.emit([588+wave*65])
+			tone.emit(wave+3)
 		if time >= finish_at:
 			if targets and bonus_count < result.g.moves:
 				var count = mini(result.g.moves,1+floori((time-finish_at)/bonus_delay()))
 				while bonus_count < count:
-					burst(point(bonus_target(bonus_count)),10,0.95,Color("ffde54"),time)
+					if not bonus_count:
+						finale.emit()
+					for idx in range(bonus_count,targets.size(),maxi(1,result.g.moves)):
+						burst(point(targets[idx]),7,0.78,Color("ffde54"),time+0.12)
 					bonus_count += 1
 				bonus.emit(result.g.moves-bonus_count,result.g.score+game.BONUS*bonus_count)
 			if targets and time < finish_at + bonus_delay()*(result.g.moves-1)+0.58:
@@ -218,7 +241,7 @@ func _process(delta):
 		if not g.log and (teach or (g.id in [1,15])):
 			if idle > 0.22:
 				hint()
-		elif assisted and idle > 9.0:
+		elif assisted and idle > g.get("guide_time",4):
 			hint(false)
 
 func bonus_delay():
@@ -271,6 +294,10 @@ func _draw():
 		draw_arc(tip,98+5*pulse,0,TAU,56,Color("fffebb"),7,true)
 		for n in 3:
 			icon("spark",tip+Vector2.from_angle(elapsed*2+n*TAU/3)*91,38)
+	if not result and g.get("next_weed",-1)>=0:
+		var risk = point(g.next_weed)
+		draw_arc(risk,81+5*pulse,0,TAU,36,Color("ffb735"),9,true)
+		icon("ivy",risk+Vector2(47,-48),88)
 	var priority = []
 	for i in geo.ids:
 		if i in path or (result and i in starts and not falling):
@@ -294,6 +321,9 @@ func tile(state,i,falling,pulse):
 	var factor = 1.0
 	var alpha = 1.0
 	var opening = 0
+	if attract and path and not guide and not relaxed and not result and not i in path and i in geo.near[path[-1]] and game.color(state,i)==game.color(state,path[0]):
+		pos += (last-pos).limit_length(11)
+		draw_circle(pos,83,Color(1,0.81,0.25,0.16+0.05*pulse))
 	if i in path:
 		factor = (1.05 if guide else 1.12)+0.04*pulse
 		if i == highlight:
@@ -323,6 +353,12 @@ func tile(state,i,falling,pulse):
 		draw_circle(pos,111*factor,Color(1,0.95,0.53,0.48*sin(progress*PI)))
 	elif result and i in result.affected and i in g.block and not relaxed:
 		pos.x += sin(time*54)*maxf(0,1-time*3)*12
+	if falling and targets and bonus_count and not relaxed and i in targets:
+		var hit_at = finish_at + (targets.find(i)%maxi(1,result.g.moves))*bonus_delay()
+		var glow = clampf((time-hit_at)/0.38,0,1)
+		alpha *= 1-glow
+		factor *= 1+sin(glow*PI)*0.46
+		opening = 5 if glow>0 else opening
 	if alpha > 0.01:
 		face(state,i,pos,factor,alpha,opening)
 	if i in state.ice:
@@ -337,6 +373,31 @@ func tile(state,i,falling,pulse):
 		draw_string(Kit.BODY,tag+Vector2(-28,14),str(state.tiles[i].s),HORIZONTAL_ALIGNMENT_CENTER,56,39,Color(1,1,1,alpha))
 
 func effects():
+	if time<0.7 and not relaxed:
+		for i in g.ice:
+			if g.ice[i]==result.g.ice.get(i,0):
+				continue
+			for n in (4 if i in result.g.ice else 11):
+				var t = time/0.7
+				var shard = point(i)+Vector2.from_angle(2.4*n)*t*174+Vector2.DOWN*t*t*145
+				draw_set_transform(shard,t*10+n)
+				draw_colored_polygon(PackedVector2Array([Vector2(-13,15),Vector2(5,-30),Vector2(16,6)]),Color("caffff",1-t))
+			draw_set_transform(Vector2.ZERO)
+	if result.cat_hit>=0 and time<fall_at:
+		var t = clampf(time/fall_at,0,1)
+		var dest = point(result.cat_hit)
+		var jump = Vector2(115,1330).lerp(dest,sin(t*PI))+Vector2.UP*sin(2*PI*t)*82
+		icon("happy",jump,265)
+		icon("pad",jump+Vector2(85,65),129)
+	if bonus_count and targets and not relaxed:
+		for idx in targets.size():
+			var n = idx%maxi(1,result.g.moves)
+			var t = (time-finish_at-n*bonus_delay())/0.42
+			if t>=0 and t<1:
+				var dest = point(targets[idx])
+				var pos = Vector2(125,-32).lerp(dest,minf(1,t*3))
+				draw_line(pos.lerp(dest,0.4),dest,Color(1,0.88,0.23,1-t),9,true)
+				icon("bee",pos,107,Color(1,1,1,1-t*t))
 	if time < 0.78 and not relaxed:
 		var amount = time/0.78
 		for i in result.affected:
@@ -394,7 +455,7 @@ func face(state,i,pos,factor,alpha,opening):
 			draw_string(Kit.BODY,origin,str(b.hp),HORIZONTAL_ALIGNMENT_CENTER,188,font_size,tint)
 		else:
 			var key = ["broken","cracked","vase"][b.hp-1] if b.kind=="pots" else b.kind
-			icon(key,pos,181*factor,tint)
+			icon("rosebud" if i==state.get("rose",-1) else key,pos,181*factor,tint)
 			if b.kind in ["crates","snow"]:
 				for k in b.hp:
 					draw_circle(pos+Vector2(21*(k-(b.hp-1)*0.5),37)*factor,8*factor,Color("5d6386",alpha))
@@ -407,7 +468,17 @@ func face(state,i,pos,factor,alpha,opening):
 			draw_circle(pos,84*factor,Color(1,0.83,0.37,0.28*alpha))
 			if f.s == 5:
 				draw_arc(pos,81*factor,0,TAU,40,Color("fff8b6",alpha),5,true)
-		flower(f.c,maxi(f.s,opening),pos,side,tint)
+		if f.get("star",false):
+			draw_circle(pos,82*factor,Color("ffd960",0.48*alpha))
+			icon("nova",pos,183*factor,tint)
+			flower(f.c,5,pos+Vector2(47,45),83*factor,tint)
+		else:
+			var stretch = 0.12*maxf(0,1-(elapsed-highlight_at)*5) if i==highlight and i in path and not relaxed else 0.0
+			if stretch:
+				draw_set_transform(pos,0,Vector2(1+stretch,1-stretch))
+			flower(f.c,maxi(f.s,opening),Vector2.ZERO if stretch else pos,side,tint)
+			if stretch:
+				draw_set_transform(Vector2.ZERO)
 
 func flower(c,stage,pos,side,tint):
 	var texture = Kit.flower(c,stage)

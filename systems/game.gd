@@ -48,7 +48,13 @@ func roll(g, n):
 
 func flower(g):
 	var color = "tybp"[roll(g, 3 if g.id < 4 else 4)]
-	return {"c": color, "s": 1 + roll(g, 3 if classic else 2)}
+	if not classic and g.get("bias",""):
+		var weight = g.luck
+		if weight>1 and roll(g,100)<int((weight-1)*42):
+			color = g.bias
+		elif weight<1 and color==g.bias and roll(g,100)<30:
+			color = "tybp"[roll(g,3 if g.id<4 else 4)]
+	return {"c": color, "s": 1 + roll(g, 3 if classic else 2) + int(not classic and g.get("luck",1.0)==2.0 and color==g.get("bias",""))}
 
 func start(id, origin):
 	var l = LEVELS[id - 1]
@@ -88,8 +94,112 @@ func start(id, origin):
 	if id == 15:
 		for i in [1,11,21,31,41,51,61]:
 			g.tiles[i] = {"c":"y", "s":3}
+	if not classic:
+		prepare(g)
 	ensure(g)
 	return g
+
+func prepare(g):
+	g.charge = 0
+	g.assist = true
+	g.luck = 1.0
+	g.bias = ""
+	g.limit = g.moves
+	g.bloom_rain = g.id%4==0
+	g.next_weed = weed_target(g)
+	g.rose = -1
+	if g.id>=10 and g.id%3==1:
+		for i in spec(g).pots:
+			if i in g.block and not g.block[i].has("c"):
+				g.rose = i
+				g.block[i].hp = 3
+				g.block[i].kind = "pots"
+				break
+	if g.bloom_rain:
+		plant(g,2)
+
+func plant(g,count,full=false):
+	var ids = []
+	for i in geo(g).ids:
+		if color(g,i) and not g.tiles[i].get("star",false):
+			ids.append(i)
+	for n in mini(count,ids.size()):
+		var i = ids.pop_at(roll(g,ids.size()))
+		if not full:
+			g.tiles[i].star = true
+		g.tiles[i].s = 5
+
+func weed_target(g):
+	for i in g.weed:
+		for j in geo(g).near[i]:
+			if color(g,j) and not g.weed.has(j):
+				return j
+	return -1
+
+func tune(g):
+	g.bias = ""
+	g.luck = 1.0
+	if not g.assist or g.moves<=0:
+		return
+	var spec_data = spec(g)
+	var mode = spec_data.mode
+	var total = spec_data.target.size() if spec_data.target is Array else spec_data.target
+	var progress = 1.0-float(main_left(g))/maxi(1,total)
+	if spec_data.floor:
+		progress = minf(progress,float(g.score)/spec_data.floor)
+	var spent = 1.0-float(g.moves)/maxi(1,g.limit)
+	if progress>=0.8 and spent<0.5:
+		g.luck = 0.7
+	elif g.moves<=3 and progress>=0.70:
+		g.luck = 2.0
+	elif progress<spent:
+		g.luck = 1.65
+	if g.luck==1:
+		return
+	if mode in ["t","y","b","p"] and main_left(g):
+		g.bias = mode
+	elif g.luck>1:
+		for i in g.block:
+			if g.block[i].has("c"):
+				g.bias = g.block[i].c
+				return
+		g.bias = "tybp"[roll(g,3 if g.id<4 else 4)]
+
+func star_at(g,i):
+	return g.tiles.get(i,{}).get("star",false)
+
+func purr_target(g):
+	for group in [g.weed,g.ice,g.block]:
+		if group:
+			var target = group.keys()[0]
+			for i in group:
+				if group==g.block and g.block[i].get("hp",0)>g.block[target].get("hp",0):
+					target = i
+			return target
+	for i in geo(g).ids:
+		if color(g,i)==spec(g).mode:
+			return i
+	for i in geo(g).ids:
+		if color(g,i):
+			return i
+	return -1
+
+# Подсказка ищет простые пути. Бюджет ограничивает задержку на одноцветных полях.
+func magnet(g):
+	var best = []
+	var stack = options(g)
+	var budget = 12000
+	while stack and budget>0:
+		var path = stack.pop_back()
+		budget -= 1
+		if path.size()>best.size():
+			best = path
+		if not color(g,path[-1]):
+			continue
+		for i in geo(g).near[path[-1]]:
+			if not i in path and target_color(g,i)==color(g,path[0]):
+				stack.append(path+[i])
+	return best
 
 func main_left(g):
 	var l = spec(g)
@@ -326,10 +436,14 @@ func turn(before, path, tool = ""):
 			return null
 		if tool == "sun" and not tip in before.ice:
 			return null
-	elif not valid(before,path):
+	elif not (not classic and path.size()==1 and star_at(before,tip)) and not valid(before,path):
 		return null
 	var g = before.duplicate(true)
 	var force = 0 if tool else power(g,path)
+	var made_star = not classic and not tool and path.size()>=7 and color(before,tip)!=""
+	var activated = not classic and not tool and path.any(func(i): return star_at(before,i))
+	if activated:
+		force = maxi(force,10)
 	var mega = force >= 15
 	var affected = {}
 	var removed = {}
@@ -352,6 +466,12 @@ func turn(before, path, tool = ""):
 				hit(g,tip,force,pending)
 				affected[tip] = true
 			front.merge(radius_cells(g,tip,force))
+			if activated:
+				for i in path:
+					if star_at(before,i):
+						for j in layout.ids:
+							if int(j/10.0)==int(i/10.0) or absf(layout.pos[j].y-layout.pos[i].y)<31:
+								front[j] = true
 		"line":
 			for j in layout.ids:
 				if absf(layout.pos[j].y - layout.pos[tip].y) < 31:
@@ -367,11 +487,15 @@ func turn(before, path, tool = ""):
 						front[j] = true
 				affected[j] = true
 	var depth = 0
+	var cat_hit = -1
+	var released = false
+	var big = int(force>=10)
 	while front or pending:
 		front.merge(pending)
 		pending = {}
 		var grow = {}
 		var damage = {}
+		var echoes = {}
 		var burst = []
 		for i in front:
 			var item = g.tiles.get(i,{})
@@ -385,11 +509,15 @@ func turn(before, path, tool = ""):
 			removed[i] = true
 			burst.append(i)
 			if item:
+				if item.s>=5:
+					big += 1
 				g[item.c] += 1
 				g.tiles.erase(i)
 				g.score += 100 * (depth + 1) + 30 * item.s
 			hit(g,i,2,pending)
 			for j in near[i]:
+				if not classic and item and (item.s>=5 or (i==tip and force>=10)) and item.c==color(g,j):
+					echoes[j] = true
 				grow[j] = grow.get(j,0) + 1
 				var same = item and g.block.get(j,{}).get("c") == item.c
 				damage[j] = damage.get(j,0) + (3 if same else 1)
@@ -401,14 +529,29 @@ func turn(before, path, tool = ""):
 				affected[j] = true
 			if color(g,j):
 				g.tiles[j].s += mini(3 if classic else 2,grow[j])
-				if g.tiles[j].s > 5:
+				if j in echoes:
+					g.tiles[j].s += 1
+				if g.tiles[j].s > 5 or (j in echoes and g.tiles[j].s>=5):
 					pending[j] = true
 		if burst:
 			waves.append(burst)
+		if not classic and not pending and cat_hit<0:
+			g.charge = mini(6,g.charge+big)
+			big = 0
+			if g.charge>=6:
+				cat_hit = purr_target(g)
+				if cat_hit>=0:
+					g.charge = 0
+					affected[cat_hit] = true
+					if cat_hit in g.block:
+						g.block[cat_hit].hp = 1
+						hit(g,cat_hit,99,pending)
+					else:
+						pending[cat_hit] = true
 		front = pending
 		pending = {}
 		depth += 1
-	if not tool and g.weed and g.weed.size() == before.weed.size():
+	if classic and not tool and g.weed and g.weed.size() == before.weed.size():
 		var candidates = []
 		var weeds = g.weed.keys()
 		weeds.sort()
@@ -419,8 +562,25 @@ func turn(before, path, tool = ""):
 		if candidates:
 			g.weed[candidates[roll(g,candidates.size())]] = 1
 	g.score += force * 25
+	if not classic:
+		if not tool and g.weed and g.weed.size()==before.weed.size() and before.next_weed>=0:
+			g.weed[before.next_weed] = 1
+		tune(g)
 	var falling = settle(g)
+	if not classic:
+		if made_star and color(g,tip):
+			g.tiles[tip].star = true
+			g.tiles[tip].s = 5
+		elif made_star:
+			plant(g,1)
+		if g.rose>=0 and not g.rose in g.block:
+			released = true
+			g.rose = -1
+			plant(g,2)
+		if g.bloom_rain and not tool and g.turn%3==0:
+			plant(g,1)
+		g.next_weed = weed_target(g)
 	var win = left(g) == 0
 	var shuffled = not win and ensure(g)
-	return {"g":g, "force":force, "mega":mega, "win":win, "waves":waves,
+	return {"g":g,"cat_hit":cat_hit,"new_star":made_star,"released":released,"activated":activated, "force":force, "mega":mega, "win":win, "waves":waves,
 		"affected":affected.keys(), "falling":falling, "shuffled":shuffled, "points":g.score-before.score}

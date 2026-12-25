@@ -53,13 +53,15 @@ func _draw():
 	if fmod(t+1,4.35)<0.14 or sleepy or groom or (delight and not play):
 		face = "blink"
 	sprite(face,head,588-age*11,tilt,fur)
+	if worn.get("face")=="specs":
+		sprite("specs",head+Vector2(0,39).rotated(tilt),Vector2(381,364),tilt)
 	if worn.has("neck"):
 		var scarf = worn.neck=="scarf"
 		sprite(worn.neck,head+Vector2(0,278 if scarf else 223).rotated(tilt),Vector2(361,244) if scarf else 224,tilt)
 	if worn.has("hat"):
 		var hat = worn.hat
-		var dims = {"roses":Vector2(453,251),"cap":Vector2(366,313),"crown":Vector2(302,268)}[hat]
-		sprite(hat,head+Vector2(0,-223).rotated(tilt),dims,tilt)
+		var dims = {"santa":Vector2(386,322),"beehat":Vector2(390,274),"roses":Vector2(453,251),"cap":Vector2(366,313),"crown":Vector2(302,268)}[hat]
+		sprite(hat,head+Vector2(0,-180 if hat=="beehat" else -223).rotated(tilt),dims,tilt)
 	if groom or play or (delight and not chew):
 		sprite("pad",head+Vector2(-127 if groom else -208,183+sin(t*9)*30),189,-0.46,fur)
 	if worn.has("toy"):

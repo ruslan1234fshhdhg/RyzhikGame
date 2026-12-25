@@ -14,6 +14,7 @@ func run():
 		var cleared = 0
 		var stars = 0
 		var turns = 0
+		var close = 0
 		var good = 0
 		var scores = 0
 		for n in count:
@@ -43,11 +44,12 @@ func run():
 					good = origin
 				turns += g.turn
 				cleared += 1
+				close += int(g.moves<=1)
 				stars += int(game.stars(g)==3)
 			else:
 				assert(not g.moves and game.stars(g)==0)
 		wins += cleared
-		print("L ",id," ",cleared," ",stars," ",snappedf(float(turns)/maxi(1,cleared),0.1)," ",good," ",int(scores/count))
+		print("L ",id," ",cleared," ",stars," ",snappedf(float(turns)/maxi(1,cleared),0.1)," ",good," ",int(scores/count)," ",close)
 		if count>=100:
 			assert(good>0)
 	print("PASS campaign ",count*(hi-lo+1)," games ",wins," wins ",steps," moves")

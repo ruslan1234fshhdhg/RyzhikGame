@@ -55,6 +55,20 @@ func wait_move():
 		await process_frame
 	assert(false,"Анимация зависла")
 
+func winning_origin(id):
+	for n in 100:
+		var candidate = app.Profile.new()
+		candidate.p = app.p.duplicate(true)
+		var origin = 1000+id+113*n
+		candidate.begin(id,origin)
+		var g = candidate.p.round
+		while g.moves and app.game.left(g):
+			g = app.game.turn(g,app.game.hint(g)).g
+		if not app.game.left(g):
+			return origin
+	assert(false,"Нет решения для уровня %d" % id)
+	return -1
+
 func run():
 	create_timer(32000).timeout.connect(func(): quit(1))
 	app = load("res://scenes/main.tscn").instantiate()
@@ -66,6 +80,8 @@ func run():
 	assert(app.view == "intro")
 	click(app.screen.get_global_transform()*Vector2(540,app.h-188))
 	await process_frame
+	assert(app.popup.kind=="level")
+	app.popup.launch()
 	assert(app.view == "play")
 	click(app.screen.get_global_transform()*Vector2(898,287))
 	assert(app.popup.kind=="mission")
@@ -77,12 +93,12 @@ func run():
 	mouse(at(21),"move")
 	assert(app.board.path == [11,21])
 	mouse(at(21),"up")
-	assert(app.p.round.moves == 17)
+	assert(app.p.round.moves == 15)
 	mouse(at(11),"down")
 	mouse(at(21),"move")
 	mouse(at(32),"move")
 	mouse(app.board.get_global_transform()*Vector2(-100,0),"up")
-	assert(app.p.round.moves == 17)
+	assert(app.p.round.moves == 15)
 	app.dialog("pause")
 	mouse(at(11),"down")
 	assert(app.board.pointer == -2)
@@ -119,7 +135,7 @@ func run():
 	assert(app.view == "home" and app.p.name == "Рыжик")
 	app.dialog("feed")
 	app.popup.meal(true)
-	assert(app.p.meals == 1 and app.p.treat)
+	assert(app.p.meals == 2 and app.p.treat)
 	app.p.coins += 50
 	app.pet()
 	app.dialog("events")
@@ -135,7 +151,7 @@ func run():
 	var nodes = road.get_children().filter(func(n): return n is Button)
 	click(nodes[1].get_global_transform()*Vector2(90,90))
 	assert(app.popup.kind == "level" and app.popup.arg == 2)
-	app.begin(2,1002)
+	app.begin(2,winning_origin(2))
 	assert(not app.popup and app.board.teach)
 	app.dialog("mission")
 	app.popup.reveal()
@@ -177,10 +193,9 @@ func run():
 	print("PASS mouse, touch, modal, map, F10, seed, sandbox, resume")
 	app.no_save = true
 	Engine.time_scale = 35
-	var seeds = {9:1235,23:1249,26:1252,42:1155,50:1163,51:1277,82:1308}
 	for id in range(2,101):
 		if id > 2:
-			app.begin(id,seeds.get(id,1000+id))
+			app.begin(id,winning_origin(id))
 		if is_instance_valid(app.popup):
 			app.dismiss()
 		for n in app.game.LEVELS[id-1].moves:
@@ -222,7 +237,7 @@ func run():
 	root.add_child(app)
 	assert(app.p == expected and app.view == "home")
 	app.dialog("level",1)
-	app.begin(1,1001)
+	app.begin(1,winning_origin(1))
 	app.dialog("settings")
 	app.popup.preference("marks")
 	assert(app.board.marks)

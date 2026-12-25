@@ -61,3 +61,11 @@ Use attached reference for the exact identity and rendering of my ginger kitten.
 ## Звуки
 
 Встроенный Sound создал два игровых эффекта assets/audio/mew.wav и assets/audio/bloom.wav. Служебные файлы продолжения находятся в исключённом из экспорта и Git каталоге builds.
+
+## Версия 0.6.0
+
+Встроенный Sound создал pop.wav для соединения цветов, crystal.wav для льда и короткую победную фанфару flourish.wav. При продлении цепочки плеер поднимает высоту одного звука на полтона за звено, максимум на две октавы. Файлы продолжения лежат в builds и исключены из Git. У дорожек лавки и поля явное зацикливание, PCM и запасной перезапуск после остановки.
+
+Атлас wonders.png создан через ImageGen. Включает посылку, дневник, копилку, спящую розу, радужный бутон, пчелу, очки, колпак и шапочку пчёлки.
+
+A polished whimsical flower-shop puzzle game inventory atlas on transparent background. Square PNG. EXACT 3 by 3 aligned invisible grid of 9 separate highly legible detailed large isolated items. Equal size square cells, items centered at exact cell centers, margin 12 percent within each cell, no outlines around cells, no cast shadows. Painted plush 3D casual mobile game icon quality, warm vivid colors beautiful highlights like glossy porcelain. Top row left to right: closed mint gift box with huge red ribbon bow, closed blue journal with gold paw emblem and pink ribbon bookmark, shiny amber ceramic CAT coin bank with gold coin entering top. Middle row left to right: a sleeping crimson rosebud in a terracotta flowerpot, a sparkling magical rainbow flower with bright glowing gold star center, a tiny cute yellow bumblebee with wings. Bottom row left to right: round golden wire eyeglasses FRONT VIEW as a wearable, a red festive Santa cap with fluffy white fur and pompom front view as wearable, a bee themed striped yellow black plush bonnet with antennae FRONT VIEW as wearable. No text. All items fully visible and separated.

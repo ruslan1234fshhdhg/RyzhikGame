@@ -50,6 +50,18 @@ func run():
 	await capture("cap")
 	app.map_screen()
 	await capture("map")
+	app.p.streak = 3
+	app.p.worn = {"hat":"beehat","face":"specs","neck":"scarf"}
+	app.home()
+	await capture("costume")
+	app.map_screen()
+	for key in ["diary","parcel","bank"]:
+		app.dialog(key)
+		await capture(key)
+	app.dialog("level",20)
+	await capture("guest")
+	app.test_level(10)
+	await capture("rose")
 	app.test_level(15)
 	await capture("mega")
 	for id in [7,11,28,53,76,100]:
@@ -64,6 +76,7 @@ func run():
 			app.popup.change_card(5)
 			app.popup.save_card()
 		await capture(key)
+	app.profile.infinite_lives = false
 	app.dialog("developer")
 	app.popup.force_result(false)
 	await capture("lost")

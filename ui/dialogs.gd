@@ -24,6 +24,11 @@ var recipient
 var occasion = 0
 var status
 var saving = false
+var starters = []
+var choices = []
+var start_count
+var start_base = 0
+var parcel_time
 
 func show_dialog(main, page, param):
 	app = main
@@ -59,6 +64,10 @@ func back():
 		close_action.call()
 
 func tick():
+	if is_instance_valid(parcel_time) and profile.now()>=p.parcel_time:
+		app.dialog("parcel")
+	elif is_instance_valid(parcel_time):
+		parcel_time.text = "Откроется через "+app.parcel_countdown()
 	if is_instance_valid(timer_label):
 		timer_label.text = life_text()
 
@@ -116,17 +125,10 @@ func build():
 			action("Выйти" if profile.unlimited() else "Выйти  ·  −1 жизнь",abandon,"mint")
 			action("Заново" if profile.unlimited() else "Заново  ·  −1 жизнь",app.retry.bind(p.round.id),"paper",false,"restart")
 			action("Отчёт о проблеме",go("report"),"paper")
-		"level":
-			var g = p.round if p.round and p.round.id == arg else app.game.start(arg,1)
-			title = app.game.spec(g).title
-			cat("wink" if arg in p.stars else "watch")
-			heading(app.mission(g))
-			stars_row(body,p.stars.get(arg,0),251,y,120)
-			y += 144
-			text_line("Уровень %d   ·   Ходов %d" % [arg,g.moves],75)
-			if arg in p.best:
-				text_line("Рекорд  "+str(p.best[arg]),75)
-			action("Играть",app.begin.bind(arg),"gold",false,"paw")
+		"level": level()
+		"parcel": parcel()
+		"diary": diary()
+		"bank": bank()
 		"mission":
 			title = app.mission(p.round)
 			cat("watch")
@@ -134,6 +136,7 @@ func build():
 				picture(body,"t",37+161*i,y,136,136).texture = flower("t",i+1)
 				label(body,i+1,36+161*i,y+129,136,63,41)
 			y += 204
+			text_line("7 цветов дают радужный бутон. Нажми на него для удара крестом. За 6 вспышек котёнок поможет лапкой.",195,38)
 			text_line("Сложи силу цветов. От 10 — взрыв, от 15 — мегацветение.",127,40)
 			text_line(app.tip(p.round),189)
 			var ts = app.game.spec(p.round).thresholds
@@ -171,7 +174,7 @@ func build():
 			title = "Тест рекламы"
 			ads.request(arg)
 			close_action = null
-			var reward = {"moves":"+3 хода","double":"Удвоение монет"}.get(arg,"Усилитель")
+			var reward = {"moves":"+3 хода","double":"Удвоение монет","parcel":"Два супербутона"}.get(arg,"Усилитель")
 			heading(reward)
 			text_line("Реального ролика нет. Можно проверить выдачу награды или отменить просмотр.",193)
 			action("Завершить просмотр",finish_ad.bind(true))
@@ -180,7 +183,13 @@ func build():
 			title = "Тестовая покупка"
 			close_action = finish_payment.bind(false)
 			pay.request(p,arg)
-			text_line("Будет добавлено %d кристаллов. Списания денег нет." % Pay.PACKS[arg][0],172)
+			if arg in Pay.SPECIAL:
+				var desc = "Копилка  ·  %d монет" % p.jar if arg==7 else Pay.SPECIAL[arg][0]
+				cat({6:"coin",7:"bank",8:"santa",9:"beehat"}[arg])
+				heading(desc+"  ·  %d ₽" % Pay.SPECIAL[arg][1])
+				text_line("Демо покупки. Деньги не списываются.",135,40)
+			else:
+				text_line("Будет добавлено %d кристаллов. Списания денег нет." % Pay.PACKS[arg][0],172)
 			action("Подтвердить тест",finish_payment.bind(true),"gold",false,"gem")
 			action("Отмена",finish_payment.bind(false),"paper")
 		"card": card()
@@ -188,16 +197,17 @@ func build():
 			title = "Настройки"
 			action("Звук включён" if p.settings.audio else "Звук выключен",sound,"mint",false,"sound" if p.settings.audio else "mute")
 			action("Музыка включена" if p.settings.music else "Музыка выключена",music,"mint",false,"sound" if p.settings.music else "mute")
-			for key in ["auto_hint","marks","calm"]:
-				var on = p.settings.get(key,key=="auto_hint")
-				row({"auto_hint":"Автоподсказки","marks":"Сила на цветах","calm":"Меньше эффектов"}[key],"Вкл." if on else "Выкл.",preference.bind(key))
+			for key in ["auto_hint","marks","calm","vibrate","magnet","adaptive"]:
+				var on = p.settings.get(key,key in ["auto_hint","vibrate","magnet","adaptive"])
+				row({"adaptive":"Баланс цветов","vibrate":"Вибрация","magnet":"Притяжение цветов","auto_hint":"Автоподсказки","marks":"Сила на цветах","calm":"Меньше эффектов"}[key],"Вкл." if on else "Выкл.",preference.bind(key))
+			text_line("Баланс цветов меняет частоту целевого цвета по темпу игры. Настройка действует со следующего уровня.",174,36)
 			action("Как играть",go("help"),"paper",false,"hint")
 			action("Отчёт о проблеме",go("report"),"paper",false,"mail")
 			if OS.is_debug_build():
 				action("Панель разработчика  ·  F10",app.developer,"paper")
 			if profile.sandbox:
 				action("Вернуться в свой профиль",app.leave_test)
-			text_line("Версия 0.5.0   ·   "+("Тестовый профиль" if profile.sandbox else ("Сохранено на устройстве" if app.saving_ok else "Ошибка сохранения")),91,35)
+			text_line("Версия 0.6.0   ·   "+("Тестовый профиль" if profile.sandbox else ("Сохранено на устройстве" if app.saving_ok else "Ошибка сохранения")),91,35)
 		"help":
 			title = "Как играть"
 			text_line("Соедини от трёх соседних цветов одного вида. Веди обратно, чтобы убрать звено. Отпусти за полем для отмены.",248)
@@ -224,7 +234,7 @@ func music():
 	app.dialog("settings")
 
 func preference(key):
-	p.settings[key] = not p.settings.get(key,key=="auto_hint")
+	p.settings[key] = not p.settings.get(key,key in ["auto_hint","vibrate","magnet","adaptive"])
 	app.save()
 	app.refresh()
 	app.dialog("settings")
@@ -248,6 +258,22 @@ func victory():
 	picture(body,"coin",280,y,80,80)
 	label(body,"+"+str(r.coins*(2 if r.doubled else 1)),364,y,218,80,56)
 	y += 108
+	if r.get("guest",false):
+		text_line("В дневнике новая открытка! В награде 25 монет из сундука.",128,39)
+	if r.id%4==0 and r.counted:
+		text_line("Цветочный дождь  ·  +24 в награде",73,39)
+	if r.get("saved",0):
+		var bank_icon = picture(body,"bank",614,y,119,119)
+		label(body,"В копилку +%d   ·   %d/300" % [r.saved,p.jar],90,y,504,119,40)
+		if not p.settings.get("calm",false):
+			for i in 7:
+				var coin = picture(body,"coin",214+i*11,y-90,54,54)
+				coin.modulate.a = 0.0
+				var fly = coin.create_tween()
+				fly.tween_property(coin,"modulate:a",1.0,0.12).set_delay(0.35)
+				fly.tween_property(coin,"position",bank_icon.position+Vector2(35,21),0.52).set_delay(i*0.075)
+				fly.tween_callback(coin.queue_free)
+		y += 134
 	if r.first and r.id in profile.OPEN:
 		text_line("В магазине открыт усилитель «%s»" % app.TOOLS[profile.OPEN.find(r.id)],123,42)
 	if r.id == 100:
@@ -257,10 +283,10 @@ func victory():
 	else:
 		if r.first and r.id%25==0:
 			text_line(["За окном зацвела вишня!","Впереди летние луга!","Закружились первые листья!"][int(r.id/25.0)-1],105)
-		action("Далее  ·  "+str(r.id+1),app.begin.bind(r.id+1))
+		action("Далее  ·  "+str(r.id+1),go("level",r.id+1),"gold",false,"paw" if p.coins>=profile.FOOD else "")
 	if not r.doubled and r.coins:
 		action("Удвоить монеты  ·  тест рекламы",go("ad","double"),"mint",false,"coin")
-	action("В лавку",app.home,"paper")
+	action("К миске" if profile.hungry() and p.coins>=profile.FOOD else "В лавку",app.home,"paper",false,"bowl")
 
 func defeat():
 	var g = p.round
@@ -269,11 +295,28 @@ func defeat():
 	var close = left <= (2500 if mode=="score" else 2) and app.game.points_left(g)<=2500 and g.turn
 	title = "Ещё чуть-чуть!" if close else "Ходы закончились"
 	close_action = null
+	if not profile.unlimited():
+		var heart = picture(body,"heart",104,y+43,145,145)
+		if not p.settings.get("calm",false):
+			heart.pivot_offset = Vector2(72,72)
+			heart.create_tween().tween_property(heart,"scale",Vector2.ONE*0.77,0.55).from(Vector2.ONE*1.1)
+		var crack = Line2D.new()
+		crack.points = PackedVector2Array([Vector2(72,18),Vector2(58,65),Vector2(88,74),Vector2(71,134)])
+		crack.width = 9
+		crack.default_color = CREAM
+		heart.add_child(crack)
 	cat("sad")
+	if p.streak:
+		text_line("При выходе прервётся серия из %d побед" % p.streak,105,39)
 	heading("До цели  ·  "+str(left)+" очк." if mode=="score" else app.mission(g))
 	text_line(app.tip(g),140,40)
 	if not g.extra:
-		text_line("Кристаллов  ·  "+str(p.gems),75)
+		balance()
+		action("+5 ходов  ·  90 монет",extra.bind(90) if p.coins>=90 else go("payment",6),"mint",false,"coin")
+		if p.coins<90:
+			text_line("Не хватает %d монет. Кнопка откроет тестовый набор." % (90-p.coins),108,36)
+			if p.jar:
+				action("Открыть копилку  ·  %d мон." % p.jar,go("bank"),"paper",false,"bank")
 		if p.gems >= 9:
 			action("+5 ходов за 9 кристаллов",extra,"gold",false,"gem")
 		else:
@@ -285,8 +328,8 @@ func defeat():
 	if profile.sandbox:
 		action("Код партии",go("report","lost"),"paper")
 
-func extra():
-	if profile.more(9):
+func extra(price=9):
+	if profile.more(price):
 		app.save()
 		app.play()
 
@@ -305,19 +348,26 @@ func feed():
 	var price = profile.FOOD if hungry else profile.TREAT
 	action(("Покормить" if hungry else "Угостить")+"  ·  %d монет" % price,meal.bind(not hungry),"gold",p.coins<price,"meal")
 	var next = profile.age()+1
-	text_line("Полная миска на 8 часов. От еды котёнок растёт, а лакомства поднимают настроение.",193,40)
+	text_line("Миска насыщает на 8 часов. Порция и лакомство дают по одному шагу роста.",193,40)
 	if next<profile.AGES.size():
-		text_line("До следующего этапа роста  ·  %d кормл." % (profile.AGES[next]-p.meals),106,39)
+		var goal = profile.AGES[next]
+		panel(body,31,y,800,33,"dcc4a1","dcc4a1",16)
+		panel(body,31,y,maxf(28,800.0*p.meals/goal),33,"25be9e","25be9e",16)
+		y += 44
+		text_line("Рост %d / %d   ·   Осталось %d" % [p.meals,goal,goal-p.meals],86,42)
+	else:
+		text_line("Кот вырос! Теперь угощения просто радуют его.",130,39)
 	if p.coins<price:
 		action("Заработать на карте",app.map_screen,"mint")
 
 func meal(special):
+	var before = profile.age()
 	if profile.feed(special):
 		app.save()
 		app.home()
 		app.kitten.respond(true)
 		app.audio.effect(true)
-		app.toast("Мур-р! Как вкусно!")
+		app.toast("Я подрос!  ·  "+app.hunger() if profile.age()>before else ("Мур-р! Рост +1  ·  "+app.hunger() if before<4 else "Мур-р! Как вкусно!"))
 	else:
 		app.dialog("feed")
 
@@ -330,7 +380,11 @@ func wardrobe():
 		var owned = key in p.items
 		var active = p.worn.get(item[1])==key
 		var price = str(item[2])+(" мон." if item[3]=="coins" else " крист.")
-		row(item[0],("Снять" if active else "Надеть") if owned else price,wear.bind(key),not owned and p[item[3]]<item[2],{"moon":"spark","honey":"awake"}.get(key,key))
+		var pack = item[3]=="pack"
+		var fn = go("payment",8 if key=="santa" else 9) if pack and not owned else wear.bind(key)
+		if pack:
+			price = "Тест · %d ₽" % item[2]
+		row(item[0]+"\n"+profile.PERKS[key],("Снять" if active else "Надеть") if owned else price,fn,not owned and not pack and p[item[3]]<item[2],{"moon":"spark","honey":"awake"}.get(key,key))
 	action("Магазин",go("market"),"mint")
 
 func wear(key):
@@ -412,6 +466,8 @@ func claim(i):
 func market():
 	title = "Магазин"
 	balance()
+	action("Копилка   ·   %d / 300" % p.jar,go("bank"),"paper",false,"bank")
+	row("120 монет","Тест · 79 ₽",go("payment",6),false,"coin")
 	if not p.round and p.name:
 		action("Наряды и игрушки",go("wardrobe"),"paper",false,"cap")
 	for i in 4:
@@ -450,7 +506,11 @@ func refill():
 func finish_ad(accepted):
 	var ok = ads.finish(profile,accepted)
 	app.save()
-	if arg == "double":
+	if arg=="parcel":
+		app.refresh()
+		if ok:
+			app.toast("Два супербутона на следующем поле!")
+	elif arg == "double":
 		app.dialog("win")
 	elif arg == "moves" and not ok:
 		app.dialog("lost")
@@ -462,7 +522,15 @@ func finish_ad(accepted):
 func finish_payment(accepted):
 	var ok = pay.finish(p,accepted)
 	app.save()
-	if ok:
+	if arg in Pay.SPECIAL:
+		if p.round and not p.round.moves:
+			app.dialog("lost")
+		elif ok:
+			app.refresh()
+			app.toast("Готово! Покупка тестовая")
+		else:
+			app.dialog("wardrobe" if arg>=8 else "market")
+	elif ok:
 		app.refresh()
 		app.toast("Тестовая покупка  ·  +%d кристаллов" % Pay.PACKS[arg][0])
 	else:
@@ -471,7 +539,7 @@ func finish_payment(accepted):
 func sound():
 	p.settings.audio = not p.settings.audio
 	app.audio.enabled = p.settings.audio
-	app.audio.play([523,659])
+	app.audio.link(1)
 	app.save()
 	app.dialog("settings")
 
@@ -480,7 +548,7 @@ func report():
 	if str(arg) == "lost":
 		close_action = go("lost")
 	var g = p.round if p.round else p.last
-	var info = {"build":"0.5.0","view":app.view,"qa":profile.sandbox,"level":g.get("id"),"seed":g.get("origin"),"log":g.get("log",[]),"moves":g.get("moves"),"screen":[get_window().size.x,get_window().size.y],"platform":OS.get_name(),"infinite_moves":profile.infinite_moves}
+	var info = {"build":"0.6.0","view":app.view,"qa":profile.sandbox,"level":g.get("id"),"seed":g.get("origin"),"log":g.get("log",[]),"moves":g.get("moves"),"screen":[get_window().size.x,get_window().size.y],"platform":OS.get_name(),"infinite_moves":profile.infinite_moves}
 	var output = TextEdit.new()
 	output.editable = false
 	output.add_theme_color_override("font_readonly_color",INK)
@@ -652,3 +720,109 @@ func save_card(share = false):
 		message = "Открытка сохранена в галерее" if AndroidCards.publish(path,share) else "Сохранено только внутри игры"
 	saving = false
 	app.toast(message)
+
+func level():
+	var g = app.game.start(arg,1)
+	title = app.game.spec(g).title
+	if arg%5==0:
+		var letter = profile.Diary.LETTERS[int(arg/5.0)-1]
+		heading("Письмо  ·  "+letter[0])
+		text_line(letter[1],182,40)
+		if not arg in p.album:
+			text_line("Открытка и сундук с 25 монетами",78,38,Color("9b5025"))
+	if g.bloom_rain:
+		text_line("Цветочный дождь  ·  +24 монеты раз в день",92,36,Color("a24c78"))
+	heading(app.mission(g))
+	stars_row(body,p.stars.get(arg,0),280,y,100)
+	y += 114
+	var outfit = profile.outfit()
+	var plate = panel(body,20,y,W-40,101,"f6e2bf","f6e2bf",33)
+	label(plate,"Уровень %d   ·   Ходов %d" % [arg,g.moves],16,0,586,99,44)
+	if outfit.moves:
+		picture(plate,"scarf" if p.worn.get("neck")=="scarf" else "santa",605,7,85,85)
+		label(plate,"+"+str(outfit.moves),687,0,121,99,51,Color("128451"))
+	y += 117
+	if arg in p.best:
+		text_line("Рекорд  "+str(p.best[arg]),60,37)
+	if outfit.charge or outfit.gold or outfit.stars:
+		text_line("Наряд   ·   Мур +%d   ·   Золото +%d%%   ·   Бутоны +%d" % [outfit.charge,outfit.gold,outfit.stars],92,33)
+	text_line("Выбери усилители для старта",70,41)
+	for i in 3:
+		var b = button(body,"",6+i*285,y,269,165,toggle_start.bind(i),"paper",45,"",not profile.available(i) or not p.stock[i])
+		picture(b,app.TOOL_ICONS[i],22,13,83,83,INK if i==0 else Color.WHITE)
+		label(b,"×"+str(p.stock[i]) if profile.available(i) else "Ур. "+str(profile.OPEN[i]),104,4,150,90,39)
+		label(b,["+3 Мур","6 цветков","2 бутона"][i],7,94,255,60,37)
+		choices.append(b)
+	y += 194
+	var series = mini(3,p.streak)
+	for i in 3:
+		picture(body,"paw",234+i*145,y,105,95,Color("ef8d28" if i<series else "d4c2ad"))
+	y += 101
+	start_base = series+mini(2,p.surprise)+outfit.stars+(2 if g.bloom_rain else 0)
+	start_count = text_line("Серия  ·  %d из 3     Супербутонов на старте  ·  %d" % [series,start_base],92,36)
+	action("Играть",launch,"gold",false,"paw")
+	if profile.available(0):
+		action("Магазин усилителей",go("market"),"paper")
+
+func toggle_start(i):
+	if i in starters:
+		starters.erase(i)
+	else:
+		starters.append(i)
+	start_count.text = "Серия  ·  %d из 3     Супербутонов на старте  ·  %d" % [mini(3,p.streak),start_base+2*int(2 in starters)]
+	choices[i].self_modulate = Color("7debb8") if i in starters else Color.WHITE
+
+func launch():
+	app.begin(arg,-1,starters)
+
+func diary():
+	title = "Дневник  ·  "+p.name
+	p.unread = false
+	app.save()
+	close_action = app.map_screen
+	cat("journal")
+	action("Создать открытку",go("card"),"mint",false,"mail")
+	var days = p.diary.keys()
+	days.reverse()
+	for day in days:
+		heading(day)
+		text_line(p.diary[day],224,40)
+	heading("Открытки гостей  ·  %d/20" % p.album.size())
+	if not p.album:
+		text_line("Ищи на карте заказы с конвертами. Каждый пятый гость оставляет открытку.",179,39)
+	for id in p.album:
+		var card_info = profile.Diary.LETTERS[int(id/5.0)-1]
+		var paper = panel(body,5,y,W-10,286,"fffcef","d7a268",29)
+		picture(paper,["winter_map","spring_map","summer_map","fall_map"][floori((id-1)/25.0)],17,17,210,252)
+		label(paper,card_info[0]+"   ·   № "+str(id),240,2,592,77,43)
+		label(paper,card_info[1],245,73,581,202,35,INK,BODY,0,true)
+		y += 309
+
+func parcel():
+	title = "Кошачья посылка"
+	cat("parcel")
+	text_line(p.name+" нашёл свёрток! Внутри два супербутона для следующего поля.",182,42)
+	if p.parcel_day==p.day:
+		text_line("Посылка уже открыта",103)
+	elif p.parcel_time<=profile.now():
+		action("Забрать бесплатно",open_parcel.bind("wait"))
+	else:
+		parcel_time = text_line("Откроется через "+app.parcel_countdown(),80)
+		balance()
+		action("Открыть за 50 монет",open_parcel.bind("coins"),"gold",p.coins<50,"coin")
+		action("Открыть  ·  тест рекламы",go("ad","parcel"),"mint")
+		action("Подождать",app.dismiss,"paper")
+
+func open_parcel(method):
+	profile.tick()
+	if profile.parcel(method):
+		app.save()
+		app.map_screen()
+		app.toast("Два супербутона на следующем поле!")
+
+func bank():
+	title = "Копилка"
+	cat("bank")
+	heading("%d / 300 монет" % p.jar)
+	text_line("Кот откладывает 20–30 дополнительных монет за победу. Каждый номер учитывается раз в день.",181,38)
+	action("Забрать  ·  тест 99 ₽",go("payment",7),"gold",not p.jar,"coin")

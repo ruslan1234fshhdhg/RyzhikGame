@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Diary = preload("res://systems/diary.gd")
+const PERKS = {"bowtie":"+5% монет","cap":"+1 мур","honey":"+8% монет","mouse":"+1 мур","scarf":"+1 ход","roses":"+15% монет","crown":"+2 мур","moon":"+1 супербутон","specs":"Подсказка через 3 с","santa":"+1 ход","beehat":"+1 супербутон"}
 const Game = preload("res://systems/game.gd")
 const OPEN = [4,25,50,75]
 const PRICES = [3,4,6,5]
@@ -11,6 +13,9 @@ const TREAT = 9
 const GIFTS = [6,8,10,12,14,16,24]
 const AGES = [1,5,14,30,60]
 const WARDROBE = {
+	"specs":["Очки","face",115,"coins"],
+	"santa":["Колпак","hat",99,"pack"],
+	"beehat":["Пчёлка","hat",129,"pack"],
 	"bowtie":["Синий бант","neck",90,"coins"],
 	"cap":["Помпон","hat",150,"coins"],
 	"honey":["Медовая шёрстка","coat",210,"coins"],
@@ -34,7 +39,8 @@ func fresh():
 		"day":"","daily":0,"claimed":"","wins":0,"streak":0,"flowers":0,"mega":0,"pets":0,
 		"prizes":{},"settings":{"audio":true,"music":true},"bouquet":["t","y","p","b","t"],"attempts":{},
 		"seen":{},"decor":{},"week":-1,"season":0,"weekClaim":false,"result":null,"last":{},
-		"receipt":0,"today":{},"chests":{},"order_done":false,"order_id":0,"campaign":5}
+		"receipt":0,"today":{},"chests":{},"order_done":false,"order_id":0,"campaign":5,
+		"diary":{},"album":{},"unread":false,"parcel_day":"","parcel_time":0,"jar":0,"surprise":0}
 
 func migrate(data):
 	p.merge(data,true)
@@ -48,6 +54,9 @@ func migrate(data):
 			p.worn.neck = "scarf"
 		for k in ["master_best","master_stars","medals","bond","ad_tools"]:
 			p.erase(k)
+	if p.round and not p.round.has("charge"):
+		game.prepare(p.round)
+		p.round.limit = game.spec(p.round).moves
 	if not p.settings.has("music"):
 		p.settings.music = p.settings.audio
 
@@ -69,6 +78,8 @@ func now():
 func tick(ms = now(), date = Time.get_date_dict_from_system()):
 	var key = "%04d-%02d-%02d" % [date.year,date.month,date.day]
 	if key != p.day:
+		if p.day and p.parcel_day==p.day:
+			p.parcel_time = ms+10800000
 		p.day = key
 		p.today = {}
 		p.order_done = false
@@ -76,6 +87,9 @@ func tick(ms = now(), date = Time.get_date_dict_from_system()):
 		for task in TASKS:
 			p[task[1]] = 0
 		p.prizes = {}
+	if p.name and not p.parcel_time:
+		p.parcel_time = ms+10800000
+	Diary.record(p,key,floori((unlocked()-1)/25.0))
 	if not p.order_id:
 		p.order_id = 2
 	var week = floori((Time.get_unix_time_from_datetime_dict(date) / 86400.0 + 3) / 7)
@@ -101,7 +115,28 @@ func available(idx):
 func unlimited():
 	return infinite_lives or p.unlimited > now()
 
-func begin(id, origin = -1):
+func parcel(method,ms=now()):
+	if p.parcel_day==p.day or not p.parcel_time or not method in ["wait","coins","ad"]:
+		return false
+	if method=="wait" and ms<p.parcel_time:
+		return false
+	if method=="coins":
+		if p.coins<50:
+			return false
+		p.coins -= 50
+	p.surprise += 2
+	p.parcel_day = p.day
+	p.parcel_time = ms+10800000
+	return true
+
+func outfit():
+	var items = p.worn.values()
+	return {"moves":int("scarf" in items)+int("santa" in items),
+		"charge":int("cap" in items)+int("mouse" in items)+2*int("crown" in items),
+		"stars":int("moon" in items)+int("beehat" in items),
+		"gold":5*int("bowtie" in items)+15*int("roses" in items)+8*int("honey" in items)}
+
+func begin(id, origin = -1, starters = []):
 	tick()
 	if p.round:
 		return p.round.id == id
@@ -109,11 +144,36 @@ func begin(id, origin = -1):
 		return false
 	if not sandbox and id > unlocked() or not p.lives and not unlimited():
 		return false
+	var picked = []
+	for idx in starters:
+		if idx not in [0,1,2] or idx in picked or not available(idx) or not p.stock[idx]:
+			return false
+		picked.append(idx)
 	if origin < 0:
 		origin = 1000 + id if sandbox else now() & 0xffffffff
 	p.attempts[id] = p.attempts.get(id,0) + 1
 	p.result = null
 	p.round = game.start(id,origin)
+	var g = p.round
+	var bonus = outfit()
+	g.assist = p.settings.get("adaptive",true)
+	g.starters = picked
+	g.moves += bonus.moves
+	g.limit = g.moves
+	g.charge = bonus.charge
+	g.gold = bonus.gold
+	g.guide_time = 3 if p.worn.has("face") else 4
+	var gifts = mini(3,p.streak)+bonus.stars+mini(2,p.surprise)
+	p.surprise -= mini(2,p.surprise)
+	for idx in picked:
+		p.stock[idx] -= 1
+		match idx:
+			0: g.charge = mini(6,g.charge+3)
+			1: game.plant(g,6,true)
+			2: gifts += 2
+	if gifts:
+		game.plant(g,gifts)
+		g.spawned = gifts
 	return true
 
 func lose(ms = now()):
@@ -146,13 +206,23 @@ func win():
 	if counted:
 		p.today[id] = true
 		p.wins += 1
-		p.streak += 1
 		p.season += 1
-		if p.streak % 3 == 0:
-			coins += 6
+	p.streak += 1
+	if p.streak % 3 == 0 and counted:
+		coins += 6
 	if id == p.order_id and not p.order_done:
 		p.order_done = true
 		coins += 12
+	var guest = id%5==0 and not id in p.album
+	if guest:
+		p.album[id] = p.day
+		p.unread = true
+		coins += 25
+	if counted and g.get("bloom_rain",false):
+		coins += 24
+	coins += ceili(coins*g.get("gold",0)/100.0)
+	var saved = mini(300-p.jar,20+id%11) if counted else 0
+	p.jar += saved
 	p.coins += coins
 	var flowers = ["t","y","b","p"]
 	var order = flowers.duplicate()
@@ -160,7 +230,7 @@ func win():
 	p.bouquet = [flowers[1],flowers[0],flowers[2],flowers[0],flowers[1]]
 	p.last = g
 	p.round = null
-	p.result = {"id":id,"s":s,"coins":coins,"score":score,"up":up,"first":first,"moves":g.moves,"doubled":false,"record":record,"counted":counted}
+	p.result = {"id":id,"s":s,"coins":coins,"score":score,"up":up,"first":first,"moves":g.moves,"doubled":false,"record":record,"counted":counted,"saved":saved,"guest":guest}
 	return p.result
 
 func move(path, tool = ""):
@@ -187,9 +257,12 @@ func move(path, tool = ""):
 	return r
 
 func more(price):
-	if not p.round or p.round.moves or p.round.extra or not price in [0,9] or p.gems < price:
+	if not p.round or p.round.moves or p.round.extra or not price in [0,9,90] or (p.coins<90 if price==90 else p.gems<price):
 		return false
-	p.gems -= price
+	if price==90:
+		p.coins -= price
+	else:
+		p.gems -= price
 	p.round.extra = true
 	p.round.moves = 5 if price else 3
 	p.round.log.append(["extra",p.round.moves])
@@ -228,7 +301,7 @@ func feed(special, ms = now()):
 		p.treat = ms
 	else:
 		p.fed = ms
-		p.meals += 1
+	p.meals += 1
 	return true
 
 func wear(key):
@@ -237,7 +310,7 @@ func wear(key):
 	var item = WARDROBE[key]
 	var slot = item[1]
 	if not p.items.has(key):
-		if p[item[3]]<item[2]:
+		if item[3]=="pack" or p[item[3]]<item[2]:
 			return false
 		p[item[3]] -= item[2]
 		p.items[key] = true

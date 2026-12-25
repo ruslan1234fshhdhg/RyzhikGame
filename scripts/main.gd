@@ -8,6 +8,9 @@ const Pet = preload("res://ui/pet.gd")
 const CHAPTERS = ["Зима","Весна","Лето","Осень"]
 var kitten
 var hunger_label
+var parcel_clock
+var charge_label
+var charge_fill
 const GOALS = {"pots":"Разбей горшки","snow":"Растопи сугробы","crates":"Разбери ящики","leaves":"Собери листья","t":"Собери тюльпаны","p":"Собери сакуру","y":"Собери подсолнухи","b":"Собери васильки","score":"Набери очки","buds":"Раскрой большие бутоны","ice":"Растопи лёд","weed":"Убери плющ","drop":"Опусти ленты вниз","mega":"Вызови мегацветение"}
 const SYMBOLS = {"ice":"ice","score":"medal","pots":"vase","buds":"p","weed":"ivy","drop":"ribbon","mega":"sunlight"}
 const TIPS = {"pots":"Трижды собери цветы рядом с горшком.","snow":"Растопи сугробы двумя волнами рядом.","crates":"Убирай цветы у ящиков. Взрыв сильнее обычного удара.","leaves":"Собирай цветы рядом с кучками листьев.","buds":"Закончи линию на бутоне того же цвета или собирай цветы рядом.","ice":"Собирай цветы на льду и рядом с ним.","weed":"Цвети рядом с плющом, иначе он разрастётся.","drop":"Убирай цветы и горшки под лентами.","mega":"Собери 15 силы за ход. Крупные цветы сильнее!"}
@@ -118,11 +121,16 @@ func _process(delta):
 	age += delta
 	if age >= 1:
 		age = 0
+		var old_day = p.day
 		var old = p.lives
 		profile.tick()
 		if view=="home" and is_instance_valid(hunger_label):
 			hunger_label.text = hunger()
-		if old != p.lives:
+		if old_day!=p.day and view=="map" and not is_instance_valid(popup):
+			map_screen()
+		if is_instance_valid(parcel_clock):
+			parcel_clock.text = parcel_countdown() if p.parcel_time>profile.now() else "Открыть"
+		if old != p.lives or old_day!=p.day:
 			save()
 		if is_instance_valid(life_label):
 			life_label.text = life()
@@ -137,6 +145,10 @@ func life():
 	if p.unlimited > profile.now():
 		return "∞ "+clock(p.unlimited)
 	return str(p.lives) + (" · "+clock(p.refill) if p.refill else "")
+
+func parcel_countdown():
+	var seconds = maxi(0,ceili((p.parcel_time-profile.now())/1000.0))
+	return "%02d:%02d:%02d" % [floori(seconds/3600.0),floori(seconds/60.0)%60,seconds%60]
 
 func clock(deadline):
 	var seconds = maxi(0,ceili((deadline-profile.now())/1000.0))
@@ -261,7 +273,7 @@ func intro():
 	label(logo,"Котёнок",85,0,910,195,169,CREAM,HEAD,9)
 	label(logo,"за окном",130,182,820,162,149,GOLD,HAND,9)
 	var line = label(screen,"Можно я немного погреюсь?",40,h-460,1000,180,76,CREAM,HAND,8)
-	button(screen,"Впустить котёнка",100,h-262,880,159,begin.bind(1),"gold",64,"paw")
+	button(screen,"Впустить котёнка",100,h-262,880,159,dialog.bind("level",1),"gold",64,"paw")
 	if p.attempts.has(1) or p.settings.get("calm",false):
 		return
 	frost.modulate.a = 0
@@ -315,6 +327,7 @@ func adopt():
 			p.name = "Рыжик"
 		p.fed = profile.now()
 		p.meals = 1
+		profile.tick()
 		save()
 		home()
 		audio.effect(true)
@@ -417,12 +430,14 @@ func home():
 	if done:
 		button(shelf,"Карта сезонов",48,605,984,135,map_screen,"gold",60,"star")
 	else:
-		button(shelf,"Играть  ·  "+str(order.id),48,605,984,135,begin.bind(order.id),"gold",62,"paw")
+		button(shelf,"Играть  ·  "+str(order.id),48,605,984,135,dialog.bind("level",order.id),"gold",62,"paw")
 	navigation()
 
 func hunger():
 	var stage = ["Кроха","Малыш","Непоседа","Юный кот","Взрослый кот"][profile.age()]
-	return stage+"   ·   "+("Пора покормить" if profile.hungry() else "Сыт и мурлычет")
+	var next = profile.age()+1
+	var growth = "   ·   Рост %d/%d" % [p.meals,profile.AGES[next]] if next<profile.AGES.size() else ""
+	return stage+growth+"   ·   "+("Пора покормить" if profile.hungry() else "Сыт и мурлычет")
 
 func pet():
 	kitten.respond()
@@ -490,10 +505,13 @@ func map_screen():
 		var pos = points[l.id-1]
 		var closed = l.id > profile.unlocked() and not profile.sandbox
 		var rating = p.stars.get(l.id,0)
-		var b = button(road,l.id,pos.x-90,pos.y-90,180,180,dialog.bind("level",l.id),"grey" if closed else ("gold" if rating else "mint"),72,"",closed)
+		var b = button(road,"" if l.id%5==0 else l.id,pos.x-90,pos.y-90,180,180,dialog.bind("level",l.id),"grey" if closed else ("gold" if rating else "mint"),72,"",closed)
 		for state in ["normal","hover","pressed","disabled"]:
 			b.get_theme_stylebox(state).set_corner_radius_all(90)
 		picture(b,"lock" if closed else symbol(l.mode),123,112,79,79)
+		if l.id%5==0:
+			picture(b,"mail",38,17,100,100,CREAM if closed else INK)
+			label(b,l.id,31,96,113,67,48,CREAM if closed else INK)
 		if rating:
 			stars_row(road,rating,pos.x-90,pos.y-136,60)
 		elif not closed and l.id == profile.unlocked():
@@ -505,14 +523,22 @@ func map_screen():
 		if l.id==p.order_id and not p.order_done:
 			picture(b,"mail",1,115,62,62,Color("683725"))
 		if l.id%25 == 1:
-			var signboard = panel(road,20 if pos.x>540 else 665,pos.y-58,395,105,"164c59","ffe298",40)
-			label(signboard,CHAPTERS[floori((l.id-1)/25.0)],10,0,375,105,39,CREAM)
+			var signboard = panel(road,240 if pos.x>540 else 535,pos.y+58,288,91,"164c59","ffe298",40)
+			label(signboard,CHAPTERS[floori((l.id-1)/25.0)],10,0,268,91,39,CREAM)
 	resources()
 	navigation()
+	var book = button(screen,"",21,197,143,143,dialog.bind("diary"),"navy",76,"journal")
+	if p.unread:
+		var dot = panel(book,98,-8,58,58,"d43554","fff8de",27)
+		label(dot,"1",0,0,58,58,41,CREAM)
+	if p.parcel_day!=p.day:
+		var box = button(screen,"",19,h-419,216,206,dialog.bind("parcel"),"navy")
+		picture(box,"parcel",42,7,132,132)
+		parcel_clock = label(box,parcel_countdown() if p.parcel_time>profile.now() else "Открыть",2,139,212,59,38,GOLD)
 	scroll.set_deferred("scroll_vertical",int(points[(p.round.id if p.round else profile.unlocked())-1].y-h*0.48))
 
-func begin(id,origin = -1):
-	if not profile.begin(id,origin):
+func begin(id,origin = -1,starters = []):
+	if not profile.begin(id,origin,starters):
 		dialog("lives")
 		return
 	save()
@@ -526,6 +552,14 @@ func retry(id):
 	begin(id,origin)
 
 func tip(g):
+	if g.get("rose",-1)>=0 and not g.turn:
+		return "Три удара рядом с розой дадут два супербутона!"
+	if not g.turn and g.get("spawned",0):
+		return "Коснись радужного бутона, чтобы ударить крестом."
+	if g.id==2 and g.turn:
+		return "Семь цветов в цепочке дают радужный супербутон."
+	if g.weed:
+		return "Плющ займёт отмеченную клетку. Собери цветы рядом!"
 	if not game.main_left(g) and game.points_left(g):
 		return "Цель собрана! Набери ещё %d очков." % game.points_left(g)
 	match g.id:
@@ -559,6 +593,9 @@ func play():
 	board.assisted = p.settings.get("auto_hint",true)
 	board.marks = p.settings.get("marks",false)
 	board.relaxed = p.settings.get("calm",false)
+	board.haptics = p.settings.get("vibrate",true)
+	board.attract = p.settings.get("magnet",true)
+	board.finale.connect(func(): audio.cue(audio.WIN,1.0,-13))
 	board.bonus.connect(collect_bonus)
 	board.bloom.connect(audio.effect)
 	var field_height = 178+174*(int(Array(game.spec(g).shape.split("")).max())-1)
@@ -569,9 +606,12 @@ func play():
 	board.changed.connect(line_change)
 	board.submitted.connect(commit)
 	board.finished.connect(after_move)
-	board.tone.connect(func(notes): audio.play(notes,0.14))
+	board.tone.connect(audio.link)
 	var strip = panel(screen,26,h-375,1028,175,"124442f5","ffe8ae",54,9,"203828")
-	mascot = picture(strip,"watch",0,-17,188,188)
+	mascot = picture(strip,"watch",12,-19,160,160)
+	charge_label = label(strip,"Мур %d/6" % g.charge,4,125,179,46,34,GOLD)
+	panel(strip,29,116,132,11,"183037","183037",5)
+	charge_fill = paint(strip,29,116,g.charge*22,11,"ffbd4f")
 	mood = ""
 	react("sad" if g.moves<3 else "watch")
 	panel(strip,206,16,590,34,"062d2f","427068",16)
@@ -698,7 +738,11 @@ func line_change(path,guide):
 			note.text = {1:"Веди за лапкой по красным цветам",2:"Собери цепочку и посмотри, как вырастут соседи",4:"Цветы рядом с бутоном снимают с него очки",6:"Разбей лёд на пути цепочки",7:"Взрыв расколет соседние горшки",11:"Две волны растопят сугроб",28:"Собирай рядом с плющом",13:"Освободи путь лентам вниз",15:"Соедини подсолнухи для мегацветения"}.get(p.round.id,note.text)
 		tools()
 	elif path:
-		if path.size()<3:
+		if game.star_at(p.round,path[0]):
+			note.text = "Отпусти, чтобы очистить ряд и столбец!"
+		elif path.size()>=7 and not path[-1] in p.round.block:
+			note.text = "За цепочку появится супербутон!"
+		elif path.size()<3:
 			note.text = "Ещё %d до цепочки" % (3-path.size())
 		elif path[-1] in p.round.block:
 			note.text = "Бутон раскроется!" if force>=p.round.block[path[-1]].hp else "Урон бутону  ·  "+str(force)
@@ -716,6 +760,12 @@ func commit(path):
 		return
 	locked = true
 	save()
+	charge_label.text = "Мур %d/6" % r.g.charge
+	charge_fill.size.x = r.g.charge*22
+	if r.g.ice!=board.g.ice:
+		audio.cue(audio.CRACK)
+	if r.cat_hit>=0:
+		audio.effect(true)
 	board.animate(r,path[-1])
 	draw_hud(r.g,r.g.score-r.points)
 	react("happy" if r.win or r.mega else ("wink" if r.waves.size()>1 else "watch"))
@@ -741,6 +791,12 @@ func commit(path):
 		tw.tween_property(fly,"modulate:a",0.0,0.21).set_delay(0.63)
 		tw.chain().tween_callback(fly.queue_free)
 	last_tip = "Добавили новую цепочку. Ход сохранён." if r.shuffled else ""
+	if r.released:
+		last_tip = "Роза раскрылась! На поле два супербутона."
+	elif r.new_star:
+		last_tip = "Нажми на радужный бутон. Он бьёт крестом!"
+	elif r.cat_hit>=0:
+		last_tip = "Мур-р! Лапка пришла на помощь."
 
 func after_move():
 	locked = false

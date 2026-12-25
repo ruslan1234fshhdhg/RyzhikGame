@@ -19,6 +19,7 @@ static var textures = {}
 
 const OBJECTS = ["vase","cracked","ribbon","ivy","frost","shards","can","sunlight","wool"]
 const SHEETS = {
+	"wonders":["parcel","journal","bank","rosebud","nova","bee","specs","santa","beehat"],
 	"parts":["awake","blink","hungry","body","tail","pad","meal","scarf","crown"],
 	"toys":["cap","roses","bowtie","crates","leaves","snow","broken","medal","mouse"],
 	"seasons":["winter_map","spring_map","summer_map","fall_map"],
@@ -126,7 +127,7 @@ func panel(parent,x,y,w,h,bg = "fff6df",edge = "ffd292",radius = 54,depth = 0,sh
 func picture(parent,key,x,y,w,h,tint = Color.WHITE):
 	var node = TextureRect.new()
 	node.texture = art(key)
-	if key in OBJECTS or key in CATS or key in SHEETS.parts or key in SHEETS.toys:
+	if key in OBJECTS or key in CATS or key in SHEETS.parts or key in SHEETS.toys or key in SHEETS.wonders:
 		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED

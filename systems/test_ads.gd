@@ -12,6 +12,7 @@ func finish(profile, accepted):
 		return false
 	var p = profile.p
 	match kind:
+		"parcel": return profile.parcel("ad")
 		"moves": return profile.more(0)
 		"double":
 			if p.result and not p.result.doubled:
