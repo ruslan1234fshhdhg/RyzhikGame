@@ -13,6 +13,7 @@ const PALETTE = {
 	"navy":["113b50","709094","082535","fff4d5"],
 	"grey":["57788d","99b9c9","34566a","deedf4"],
 	"plum":["844096","ffd080","4b2265","fff7ce"],
+	"berry":["aa2851","ffe090","741737","fff8db"],
 	"active":["c4efd9","92dbba","71c7a2","106454"]
 }
 static var textures = {}

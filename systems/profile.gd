@@ -37,7 +37,7 @@ func fresh():
 	return {"version":3,"name":"","stars":{},"best":{},"coins":0,"gems":0,"stock":[0,0,0,0],
 		"meals":0,"worn":{},"fed":0,"treat":0,"round":null,"items":{},"lives":5,"refill":0,"unlimited":0,
 		"day":"","daily":0,"claimed":"","wins":0,"streak":0,"flowers":0,"mega":0,"pets":0,
-		"prizes":{},"settings":{"audio":true,"music":true},"bouquet":["t","y","p","b","t"],"attempts":{},
+		"prizes":{},"settings":{"audio":true,"music":true},"bouquet":["t","y","p","b","t"],"attempts":{},"losses":{},
 		"seen":{},"decor":{},"week":-1,"season":0,"weekClaim":false,"result":null,"last":{},
 		"receipt":0,"today":{},"chests":{},"order_done":false,"order_id":0,"campaign":5,
 		"diary":{},"album":{},"unread":false,"parcel_day":"","parcel_time":0,"jar":0,"surprise":0}
@@ -67,9 +67,10 @@ func migrate(data):
 		for f in g.tiles.values():
 			if f.has("s"):
 				f.s = mini(9,2*f.s-1)
-		if not game.left(g):
-			tick()
-			win()
+	# Цель по очкам могла снизиться после обновления кампании.
+	if p.round and not game.left(p.round):
+		tick()
+		win()
 	if not p.settings.has("music"):
 		p.settings.music = p.settings.audio
 
@@ -149,6 +150,13 @@ func outfit():
 		"stars":int("moon" in items)+int("beehat" in items),
 		"gold":5*int("bowtie" in items)+15*int("roses" in items)+8*int("honey" in items)}
 
+# Счётчик хранится отдельно для каждого заказа. Выход на паузе не ускоряет помощь.
+func retry_help(id, pending = false):
+	if not p.settings.get("retry_help",true):
+		return 0
+	var count = p.losses.get(id,0)+int(pending)
+	return 4 if count>=5 else (2 if count>=3 else 0)
+
 func begin(id, origin = -1, starters = []):
 	tick()
 	if p.round:
@@ -171,7 +179,8 @@ func begin(id, origin = -1, starters = []):
 	var bonus = outfit()
 	g.assist = p.settings.get("adaptive",false)
 	g.starters = picked
-	g.moves += bonus.moves
+	g.retry_moves = retry_help(id)
+	g.moves += bonus.moves+g.retry_moves
 	g.limit = g.moves
 	g.charge = bonus.charge
 	g.gold = bonus.gold
@@ -187,12 +196,17 @@ func begin(id, origin = -1, starters = []):
 	if gifts:
 		game.plant(g,gifts)
 		g.spawned = gifts
+	if g.retry_moves:
+		game.prime_retry(g)
 	return true
 
 func lose(ms = now()):
 	if not p.round:
 		return
 	tick(ms)
+	if p.round.moves==0 and p.round.turn>0 and game.left(p.round):
+		var id = p.round.id
+		p.losses[id] = mini(5,p.losses.get(id,0)+1)
 	p.last = p.round
 	p.round = null
 	p.streak = 0
@@ -207,6 +221,7 @@ func win():
 	if not g or game.left(g):
 		return null
 	var id = g.id
+	p.losses.erase(id)
 	var s = game.stars(g)
 	var first = not p.stars.has(id)
 	var up = maxi(0,s - p.stars.get(id,0))

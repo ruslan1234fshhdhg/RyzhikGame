@@ -50,6 +50,12 @@ func run():
 	await capture("cap")
 	app.map_screen()
 	await capture("map")
+	app.dialog("level",5)
+	await capture("hard")
+	app.p.losses[11] = 3
+	app.dialog("level",11)
+	await capture("rescue")
+	app.p.losses.clear()
 	app.p.streak = 3
 	app.p.worn = {"hat":"beehat","face":"specs","neck":"scarf"}
 	app.home()

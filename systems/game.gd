@@ -4,6 +4,7 @@ const Catalog = preload("res://levels/catalog.gd")
 var LEVELS = preload("res://levels/campaign.gd").LEVELS
 var classic = false
 const BONUS = 300
+const DIFFICULTY = ["Обычный","Сложный","Суперсложный"]
 const BLOOM = 10
 const SUPER = 37
 const BloomMove = preload("res://systems/bloom_move.gd")
@@ -135,6 +136,29 @@ func plant(g,count,full=false):
 			g.tiles[i].star = true
 		g.tiles[i].s = 7 if not full else 9
 
+# Помогаем на старте видимой цепочкой, сохраняя препятствия, цвета и порядок выпадения.
+func prime_retry(g):
+	var best = []
+	var priority = -1
+	var mode = spec(g).mode
+	for path in options(g):
+		if not color(g,path[-1]):
+			continue
+		var rank = 20*int(color(g,path[0])==mode)
+		for j in geo(g).near[path[-1]]:
+			if j in g.block or j in g.ice or j in g.weed:
+				rank += 3
+		if rank>priority:
+			best = path
+			priority = rank
+	if not best:
+		best = options(g,true)[0]
+	for i in best:
+		if color(g,i):
+			var minimum = 5 if g.retry_moves==2 else 7
+			g.tiles[i].s = maxi(minimum,g.tiles[i].s)
+	g.retry_path = best
+
 func weed_target(g):
 	for i in g.weed:
 		for j in geo(g).near[i]:
@@ -182,6 +206,22 @@ func purr_target(g):
 		if color(g,i):
 			return i
 	return -1
+
+# Проверяем продолжение на копии, без расхода валюты, изменения поля или генератора.
+func extra_distance(g,extra_moves=3):
+	if g.moves or g.extra or not left(g):
+		return 0
+	var probe = g.duplicate(true)
+	probe.moves = extra_moves
+	probe.extra = true
+	for step in 2:
+		var action = hint(probe)
+		if not action:
+			return 0
+		probe = turn(probe,action).g
+		if not left(probe):
+			return step+1
+	return 0
 
 func magnet(g):
 	return hint(g)

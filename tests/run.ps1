@@ -34,6 +34,33 @@ try {
         }
         Get-Content "builds/play$first.log" -Tail 1
     }
+    # Results per difficulty, 100 independent first attempts per level.
+    $counts = @(0,0,0)
+    $wins = @(0,0,0)
+    $low = @(85,40,15)
+    $high = @(95,60,30)
+    $expected = @(70,20,10)
+    $seen = @{}
+    foreach ($first in 1,26,51,76) {
+        foreach ($row in Get-Content "builds/play$first.log") {
+            if ($row -notmatch '^L ') {continue}
+            $fields = $row -split '\s+'
+            $id = [int]$fields[1]
+            $tier = [int]$fields[10]
+            if ($fields.Count -ne 11 -or $id -lt 1 -or $id -gt 100 -or $seen.ContainsKey($id) -or $tier -notin 0,1,2) {throw "Invalid balance log: $row"}
+            $seen[$id] = $true
+            $counts[$tier]++
+            $wins[$tier] += [int]$fields[2]
+        }
+    }
+    foreach ($tier in 0..2) {
+        if ($counts[$tier] -ne $expected[$tier] -or $wins[$tier] -lt ($low[$tier]*$counts[$tier]) -or $wins[$tier] -gt ($high[$tier]*$counts[$tier])) {
+            throw "Check difficulty $tier - $($wins[$tier]) wins in $($counts[$tier]) levels"
+        }
+    }
+    $total = ($wins | Measure-Object -Sum).Sum
+    if ($total -lt 7000 -or $total -gt 8500) {throw "Check total wins: $total"}
+    Write-Output "PASS balance $total/10000, tiers $wins"
     $scenes = @('--fixed-fps','12','--quit-after','6500','--script','tests/scenes.gd')
     Invoke-RyzhikTest 'scenes' (@('--headless') + $scenes) 'PASS all 100 levels'
     if ($Graphics) {

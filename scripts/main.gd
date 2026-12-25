@@ -505,13 +505,17 @@ func map_screen():
 		var pos = points[l.id-1]
 		var closed = l.id > profile.unlocked() and not profile.sandbox
 		var rating = p.stars.get(l.id,0)
-		var b = button(road,"" if l.id%5==0 else l.id,pos.x-90,pos.y-90,180,180,dialog.bind("level",l.id),"grey" if closed else ("gold" if rating else "mint"),72,"",closed)
+		var kind = ["mint","plum","berry"][l.difficulty]
+		var b = button(road,"" if l.id%5==0 else l.id,pos.x-90,pos.y-90,180,180,dialog.bind("level",l.id),"grey" if closed else ("gold" if rating else kind),72,"",closed)
 		for state in ["normal","hover","pressed","disabled"]:
 			b.get_theme_stylebox(state).set_corner_radius_all(90)
 		picture(b,"lock" if closed else symbol(l.mode),123,112,79,79)
+		if l.difficulty:
+			var badge = panel(b,-18,3,68,66,PALETTE[kind][0],"ffe7af",33)
+			label(badge,"!" if l.difficulty==1 else "!!",0,-3,68,67,46,CREAM)
 		if l.id%5==0:
-			picture(b,"mail",38,17,100,100,CREAM if closed else INK)
-			label(b,l.id,31,96,113,67,48,CREAM if closed else INK)
+			picture(b,"mail",38,17,100,100,CREAM if closed or (l.difficulty and not rating) else INK)
+			label(b,l.id,31,96,113,67,48,CREAM if closed or (l.difficulty and not rating) else INK)
 		if rating:
 			stars_row(road,rating,pos.x-90,pos.y-136,60)
 		elif not closed and l.id == profile.unlocked():
@@ -552,6 +556,8 @@ func retry(id):
 	begin(id,origin)
 
 func tip(g):
+	if not g.turn and g.get("retry_moves",0):
+		return "Рыжик усилил цепочку и дал ещё %d хода!" % g.retry_moves
 	if g.get("rose",-1)>=0 and not g.turn:
 		return "Три удара рядом с розой дадут два супербутона!"
 	if not g.turn and g.get("spawned",0):

@@ -197,17 +197,17 @@ func build():
 			title = "Настройки"
 			action("Звук включён" if p.settings.audio else "Звук выключен",sound,"mint",false,"sound" if p.settings.audio else "mute")
 			action("Музыка включена" if p.settings.music else "Музыка выключена",music,"mint",false,"sound" if p.settings.music else "mute")
-			for key in ["auto_hint","marks","calm","vibrate","magnet","adaptive"]:
-				var on = p.settings.get(key,key in ["auto_hint","vibrate","magnet"])
-				row({"adaptive":"Баланс цветов","vibrate":"Вибрация","magnet":"Притяжение цветов","auto_hint":"Автоподсказки","marks":"Сила на цветах","calm":"Меньше эффектов"}[key],"Вкл." if on else "Выкл.",preference.bind(key))
-			text_line("Баланс цветов помогает в последние три хода. Начнёт действовать со следующего заказа.",174,36)
+			for key in ["auto_hint","marks","calm","vibrate","magnet","adaptive","retry_help"]:
+				var on = p.settings.get(key,key in ["auto_hint","vibrate","magnet","retry_help"])
+				row({"retry_help":"Помощь при повторах","adaptive":"Баланс цветов","vibrate":"Вибрация","magnet":"Притяжение цветов","auto_hint":"Автоподсказки","marks":"Сила на цветах","calm":"Меньше эффектов"}[key],"Вкл." if on else "Выкл.",preference.bind(key))
+			text_line("Баланс цветов помогает на последних трёх ходах. После 3 и 5 поражений на одном заказе Рыжик может дать +2 или +4 хода и усилить цепочку. Изменения действуют со старта.",290,36)
 			action("Как играть",go("help"),"paper",false,"hint")
 			action("Отчёт о проблеме",go("report"),"paper",false,"mail")
 			if OS.is_debug_build():
 				action("Панель разработчика  ·  F10",app.developer,"paper")
 			if profile.sandbox:
 				action("Вернуться в свой профиль",app.leave_test)
-			text_line("Версия 0.7.0   ·   "+("Тестовый профиль" if profile.sandbox else ("Сохранено на устройстве" if app.saving_ok else "Ошибка сохранения")),91,35)
+			text_line("Версия "+ProjectSettings.get_setting("application/config/version")+"   ·   "+("Тестовый профиль" if profile.sandbox else ("Сохранено на устройстве" if app.saving_ok else "Ошибка сохранения")),91,35)
 		"help":
 			title = "Как играть"
 			text_line("Соедини от трёх соседних цветов одного вида. Веди обратно, чтобы убрать звено. Отпусти за полем для отмены.",248)
@@ -234,7 +234,7 @@ func music():
 	app.dialog("settings")
 
 func preference(key):
-	p.settings[key] = not p.settings.get(key,key in ["auto_hint","vibrate","magnet"])
+	p.settings[key] = not p.settings.get(key,key in ["auto_hint","vibrate","magnet","retry_help"])
 	app.save()
 	app.refresh()
 	app.dialog("settings")
@@ -292,7 +292,7 @@ func defeat():
 	var g = p.round
 	var left = app.game.main_left(g)
 	var mode = app.game.spec(g).mode
-	var close = left <= (2500 if mode=="score" else 2) and app.game.points_left(g)<=2500 and g.turn
+	var close = g.turn and app.game.extra_distance(g)>0 and app.game.extra_distance(g,5)>0
 	title = "Ещё чуть-чуть!" if close else "Ходы закончились"
 	close_action = null
 	if not profile.unlimited():
@@ -309,7 +309,11 @@ func defeat():
 	if p.streak:
 		text_line("При выходе прервётся серия из %d побед" % p.streak,105,39)
 	heading("До цели  ·  "+str(left)+" очк." if mode=="score" else app.mission(g))
-	text_line(app.tip(g),140,40)
+	var aid = profile.retry_help(g.id,g.turn>0)
+	if aid:
+		text_line("При повторе Рыжик усилит цепочку и даст ещё %d хода." % aid,140,39,Color("117462"))
+	else:
+		text_line(app.tip(g),140,40)
 	if not g.extra:
 		balance()
 		action("+5 ходов  ·  90 монет",extra.bind(90) if p.coins>=90 else go("payment",6),"mint",false,"coin")
@@ -548,7 +552,7 @@ func report():
 	if str(arg) == "lost":
 		close_action = go("lost")
 	var g = p.round if p.round else p.last
-	var info = {"build":"0.6.0","view":app.view,"qa":profile.sandbox,"level":g.get("id"),"seed":g.get("origin"),"log":g.get("log",[]),"moves":g.get("moves"),"screen":[get_window().size.x,get_window().size.y],"platform":OS.get_name(),"infinite_moves":profile.infinite_moves}
+	var info = {"build":ProjectSettings.get_setting("application/config/version"),"retry_moves":g.get("retry_moves",0),"view":app.view,"qa":profile.sandbox,"level":g.get("id"),"seed":g.get("origin"),"log":g.get("log",[]),"moves":g.get("moves"),"screen":[get_window().size.x,get_window().size.y],"platform":OS.get_name(),"infinite_moves":profile.infinite_moves}
 	var output = TextEdit.new()
 	output.editable = false
 	output.add_theme_color_override("font_readonly_color",INK)
@@ -578,7 +582,7 @@ func developer():
 	y += 115
 	for i in 25:
 		var id = season*25+i+1
-		button(body,str(id),4+(i%5)*172,y+floori(i/5.0)*112,156,94,app.test_level.bind(id),"mint" if p.round and p.round.id==id else "paper",49)
+		button(body,str(id),4+(i%5)*172,y+floori(i/5.0)*112,156,94,app.test_level.bind(id),"mint" if p.round and p.round.id==id else ["paper","plum","berry"][app.game.LEVELS[id-1].difficulty],49)
 	y += 580
 	action("Вернуться в свой профиль",app.leave_test,"mint")
 	var g = p.round if p.round else p.last
@@ -724,6 +728,13 @@ func save_card(share = false):
 func level():
 	var g = app.game.start(arg,1)
 	title = app.game.spec(g).title
+	var tier = app.game.spec(g).difficulty
+	var aid = profile.retry_help(arg)
+	if tier:
+		var tint = "844096" if tier==1 else "aa2851"
+		var ribbon = panel(body,130,y,602,80,tint,"ffc76c",40)
+		label(ribbon,app.game.DIFFICULTY[tier]+" заказ",0,0,602,77,42,CREAM)
+		y += 94
 	if arg%5==0:
 		var letter = profile.Diary.LETTERS[int(arg/5.0)-1]
 		heading("Письмо  ·  "+letter[0])
@@ -737,11 +748,13 @@ func level():
 	y += 114
 	var outfit = profile.outfit()
 	var plate = panel(body,20,y,W-40,101,"f6e2bf","f6e2bf",33)
-	label(plate,"Уровень %d   ·   Ходов %d" % [arg,g.moves],16,0,586,99,44)
+	label(plate,"Уровень %d   ·   Ходов %d" % [arg,g.moves+aid],16,0,586,99,44)
 	if outfit.moves:
 		picture(plate,"scarf" if p.worn.get("neck")=="scarf" else "santa",605,7,85,85)
 		label(plate,"+"+str(outfit.moves),687,0,121,99,51,Color("128451"))
 	y += 117
+	if aid:
+		text_line("Включена помощь Рыжика\n+%d хода уже в запасе и усилена цепочка" % aid,132,38,Color("117462"))
 	if arg in p.best:
 		text_line("Рекорд  "+str(p.best[arg]),60,37)
 	if outfit.charge or outfit.gold or outfit.stars:

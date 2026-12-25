@@ -137,6 +137,7 @@ func run():
 	for hits in 3:
 		pots = game.turn(pots,[3],"paw").g
 		assert(pots.block.get(3,{}).get("hp",0)==2-hits)
+	check_balance()
 	check_math()
 	check_wonders()
 	print("PASS rules, goals, lives, economy, pet, recovery, migration")
@@ -252,6 +253,13 @@ func check_math():
 	data.name = "Кот"
 	old.migrate(data)
 	assert(not old.p.round and old.p.result.id==3 and old.p.lives==5)
+	var saved = Profile.new()
+	var active = saved.fresh()
+	active.round = game.start(19,123)
+	active.round.score = 3430
+	active.name = "Кот"
+	saved.migrate(active)
+	assert(not saved.p.round and saved.p.result.id==19)
 	for sample in [[3,5297],[4,1004],[7,1233],[8,3833],[16,2372]]:
 		g = game.start(sample[0],sample[1])
 		while g.moves and game.left(g):
@@ -265,3 +273,54 @@ func check_math():
 		assert(not game.left(g))
 		print("REPLAY ",sample," ",g.turn," ходов, осталось ",game.left(g)," очки ",g.score)
 	print("PASS bloom math, previews, rewards, saves")
+
+func check_balance():
+	var totals = [0,0,0]
+	var last = 0
+	for level in game.LEVELS:
+		totals[level.difficulty] += 1
+		assert(level.moves>=5 and level.thresholds[2]>level.thresholds[1] and level.thresholds[1]>level.thresholds[0])
+		assert(not last or not level.difficulty)
+		last = level.difficulty
+	assert(totals==[70,20,10])
+	var tester = Profile.new()
+	tester.test_profile()
+	var state = tester.p
+	var base = game.LEVELS[10].moves
+	assert(tester.begin(11,1011))
+	tester.lose()
+	assert(state.losses.is_empty())
+	for n in 5:
+		assert(tester.begin(11,1011))
+		assert(state.round.moves==base+(2 if n>=3 else 0))
+		state.round.moves = 0
+		state.round.turn = base
+		if not n:
+			assert(tester.more(0))
+			assert(state.losses.is_empty())
+			state.round.moves = 0
+		tester.lose()
+		assert(state.losses[11]==n+1)
+		assert(tester.retry_help(11)==(4 if n==4 else (2 if n>=2 else 0)))
+		assert(tester.retry_help(12)==0)
+	assert(tester.begin(11,1011))
+	var saved = state.duplicate(true)
+	assert(saved.round.moves==base+4 and saved.round.limit==base+4)
+	assert(game.valid(saved.round,saved.round.retry_path))
+	assert(game.power(saved.round,saved.round.retry_path)>=14)
+	var loaded = Profile.new()
+	loaded.migrate(saved.duplicate(true))
+	assert(loaded.p==saved)
+	loaded.p.round.block.clear()
+	assert(loaded.win() and loaded.retry_help(11)==0)
+	tester.lose()
+	state.settings.retry_help = false
+	assert(tester.begin(11,1011) and state.round.moves==base and not state.round.has("retry_path"))
+	var almost = game.start(2,2134)
+	almost.score = game.spec(almost).target-1
+	almost.moves = 0
+	var snapshot = almost.duplicate(true)
+	assert(game.extra_distance(almost)==1 and game.extra_distance(almost,5)==1 and almost==snapshot)
+	almost.extra = true
+	assert(game.extra_distance(almost)==0)
+	print("PASS tiers, relief, retry persistence, near wins")
