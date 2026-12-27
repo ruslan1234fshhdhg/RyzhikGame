@@ -32,6 +32,11 @@ var finish_at = 0.0
 var bonus_count = 0
 var targets = []
 var wave_gap = 0.15
+const PAW_GAP = 0.32
+var paw_times = []
+var wave_times = []
+var played_waves = 0
+var has_ripe = false
 var haptics = true
 var attract = true
 var rest = Vector2.ZERO
@@ -45,7 +50,14 @@ func setup(engine, state):
 	game = engine
 	g = state
 	geo = game.geo(g)
+	has_ripe = has_ready_flowers()
 	queue_redraw()
+
+func has_ready_flowers():
+	for f in g.tiles.values():
+		if f.get("s",0)>=game.RIPE:
+			return true
+	return false
 
 func point(i):
 	return geo.pos[i]*3.0
@@ -176,17 +188,30 @@ func animate(r,tip):
 	time = 0
 	starts = {}
 	particles = []
+	paw_times.clear()
+	wave_times.clear()
+	played_waves = 1
+	for hit in r.cat_hits:
+		var at = hit.wave*wave_gap + paw_times.size()*PAW_GAP
+		paw_times.append(at)
+		starts[hit.cell] = at + PAW_GAP*0.65
+		burst(point(hit.cell),10,0.8,Color("ffe07b"),starts[hit.cell])
+	var paws = 0
 	for n in r.waves.size():
+		while paws<r.cat_hits.size() and r.cat_hits[paws].wave<=n:
+			paws += 1
+		wave_times.append(n*wave_gap + paws*PAW_GAP)
 		for i in r.waves[n]:
-			starts[i] = n*wave_gap + minf(0.13,point(i).distance_to(point(tip))*0.00015)
+			if not starts.has(i):
+				starts[i] = wave_times[n] + minf(0.13,point(i).distance_to(point(tip))*0.00015)
 			if not relaxed:
 				burst(point(i),6,0.92,Color(["ff9faf","ffeb74","88ebff","ffa5f2"][i%4]),starts[i])
 	for i in r.affected:
 		if (i in g.block and not i in r.g.block) or (i in g.ice and not i in r.g.ice) or (i in g.weed and not i in r.g.weed):
 			starts[i] = starts.get(i,0.0)
-			burst(point(i),7,0.65,Color("c4f6ff") if i in g.ice else Color("ffb778"))
+			burst(point(i),7,0.65,Color("c4f6ff") if i in g.ice else Color("ffb778"),starts[i])
 	burst(point(tip),68 if r.mega else 24,1.9 if r.mega else 1.0,Color("ffe07b"))
-	fall_at = r.waves.size()*wave_gap + (0.55 if r.mega else 0.41)
+	fall_at = r.waves.size()*wave_gap + paw_times.size()*PAW_GAP + (0.55 if r.mega else 0.41)
 	finish_at = fall_at + 0.43
 	if r.win and r.g.moves:
 		targets = r.flight
@@ -206,15 +231,15 @@ func _process(delta):
 		return
 	elapsed += delta
 	if result:
-		var wave = int(time/wave_gap)
 		time += delta*(2.5 if relaxed else 1.0)
 		if shaken:
 			position = rest + Vector2(sin(time*91),sin(time*127))*maxf(0,1-time/0.32)*(12 if result.mega else 6)
 			if time>=0.32:
 				position = rest
 				shaken = false
-		if int(time/wave_gap) > wave and wave+1 < result.waves.size():
-			tone.emit(wave+3)
+		while played_waves<wave_times.size() and time>=wave_times[played_waves]:
+			tone.emit(played_waves+2)
+			played_waves += 1
 		if time >= finish_at:
 			if targets and bonus_count < targets.size():
 				var count = mini(targets.size(),1+floori((time-finish_at)/bonus_delay()))
@@ -232,13 +257,15 @@ func _process(delta):
 				queue_redraw()
 				return
 			g = result.g
+			has_ripe = has_ready_flowers()
 			result = null
 			idle = 0.0
 			finished.emit()
 		queue_redraw()
-	elif path:
+		return
+	if path or (has_ripe and not relaxed):
 		queue_redraw()
-	elif not tool and pointer == -2:
+	if not result and not path and not tool and pointer == -2:
 		idle += delta
 		if not g.log and (teach or (g.id in [1,15])):
 			if idle > 0.22:
@@ -380,6 +407,11 @@ func tile(state,i,falling,pulse):
 		draw_set_transform(Vector2.ZERO)
 	if i in state.weed:
 		icon("ivy",point(i),190,Color(1,1,1,0.9))
+	if alpha>0.01 and factor>0.02 and game.color(state,i) and state.tiles[i].s>=game.RIPE:
+		var glow = 0.5 if relaxed else 0.5+0.5*sin(elapsed*3.6)
+		draw_arc(pos,80*factor,0,TAU,48,Color("d47813",alpha),12*factor,true)
+		draw_arc(pos,80*factor,0,TAU,48,Color("fff6ac",alpha),7*factor,true)
+		icon("spark",pos+Vector2(54,-59)*factor,(52+15*glow)*factor,Color(1,1,1,alpha))
 	if (marks or (path and i in path)) and not result and game.color(state,i):
 		var tag = pos+Vector2(40,39)
 		draw_circle(tag,25,Color("173950",alpha))
@@ -402,12 +434,17 @@ func effects():
 			var glow = Color(1,0.86,0.44,sin(time*PI/0.54)*0.82)
 			draw_line(Vector2(0,center.y),Vector2(size.x,center.y),glow,17,true)
 			draw_line(Vector2(center.x,65),Vector2(center.x,1345),glow,17,true)
-	if result.cat_hit>=0 and time<fall_at:
-		var t = clampf(time/fall_at,0,1)
-		var dest = point(result.cat_hit)
-		var jump = Vector2(115,1330).lerp(dest,sin(t*PI))+Vector2.UP*sin(2*PI*t)*82
-		icon("happy",jump,265)
-		icon("pad",jump+Vector2(85,65),129)
+	for n in paw_times.size():
+		var t = (time-paw_times[n])/PAW_GAP
+		if t<0 or t>=1:
+			continue
+		var dest = point(result.cat_hits[n].cell)
+		var land = 1.0 if relaxed else sin(minf(1,t/0.65)*PI*0.5)
+		var jump = Vector2(115,1330).lerp(dest,land)+Vector2.UP*sin(PI*land)*82
+		var tint = Color(1,1,1,minf(1,(1-t)*4))
+		if not relaxed:
+			icon("happy",jump-Vector2(65,64),215,tint)
+		icon("pad",jump,135,tint)
 	if bonus_count and targets and not relaxed:
 		for n in range(maxi(0,bonus_count-6),bonus_count):
 			var t = (time-finish_at-n*bonus_delay())/0.42
@@ -490,11 +527,10 @@ func face(state,i,pos,factor,alpha,opening):
 	else:
 		var f = state.tiles[i]
 		var size_stage = game.stage(f.s)
-		var side = (131+f.s*5)*factor
-		if f.s >= 7:
-			draw_circle(pos,84*factor,Color(1,0.83,0.37,0.28*alpha))
-			if f.s == 9:
-				draw_arc(pos,81*factor,0,TAU,40,Color("fff8b6",alpha),5,true)
+		var side = [0,119,140,159,160,167,174,173,178,183][clampi(f.s,1,9)]*factor
+		if f.s>=game.RIPE and factor>0.02:
+			var glow = 0.5 if relaxed else 0.5+0.5*sin(elapsed*3.6)
+			draw_circle(pos,(86+5*glow)*factor,Color(1,0.69,0.08,(0.28+0.15*glow)*alpha))
 		if f.get("star",false):
 			draw_circle(pos,82*factor,Color("ffd960",0.48*alpha))
 			icon("nova",pos,183*factor,tint)
@@ -506,6 +542,12 @@ func face(state,i,pos,factor,alpha,opening):
 			flower(f.c,maxi(size_stage,opening),Vector2.ZERO if stretch else pos,side,tint)
 			if stretch:
 				draw_set_transform(Vector2.ZERO)
+		if f.s>=4 and not f.get("star",false) and not opening and factor>0.1:
+			var dots = (f.s-4)%3+1
+			for j in dots:
+				var dot = pos+Vector2((j-(dots-1)*0.5)*22,57)*factor
+				draw_circle(dot,11*factor,Color("562e15",alpha),true,-1,true)
+				draw_circle(dot,7*factor,Color("fff7a4",alpha),true,-1,true)
 
 func flower(c,stage,pos,side,tint):
 	var texture = Kit.flower(c,stage)

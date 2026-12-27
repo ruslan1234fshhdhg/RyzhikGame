@@ -16,7 +16,7 @@ var crosses = {}
 var affected = {}
 var waves = []
 var next = {}
-var cat_hit = -1
+var cat_hits = []
 var broken = {}
 var sweep = {}
 
@@ -178,6 +178,41 @@ func pollinate(engine,field,cell):
 	game.settle(g)
 	return {"cell":cell,"waves":waves,"depth":depth,"points":g.score-prior,"total":g.score}
 
+# Удары расходуют заряд исходного каскада. Лапка не заряжает сама себя.
+func spend_charge():
+	g.charge += blooms
+	while g.charge>=game.PURR_COST:
+		var cell = game.purr_target(g)
+		if cell<0:
+			break
+		g.charge -= game.PURR_COST
+		cat_hits.append({"cell":cell,"wave":waves.size()})
+		if cell in g.block:
+			g.block[cell].hp = 1
+			damage(cell,99)
+		elif game.color(g,cell):
+			next[cell] = true
+		else:
+			damage(cell,99)
+		while next:
+			wave()
+
+func reward_link(path):
+	var count = game.rainbow_count(path.size())
+	var created = 0
+	# Обратный обход сохраняет награду у конца линии даже после оседания.
+	for n in range(path.size()-1,-1,-1):
+		if created==count:
+			break
+		var i = path[n]
+		if game.color(g,i) and not game.star_at(g,i):
+			g.tiles[i].star = true
+			g.tiles[i].s = 9
+			created += 1
+	if created<count:
+		created += game.plant(g,count-created)
+	return created
+
 func resolve(engine,before,path,tool):
 	game = engine
 	g = before.duplicate(true)
@@ -195,32 +230,13 @@ func resolve(engine,before,path,tool):
 		start_link(path)
 	while next:
 		wave()
-	g.charge = mini(6,g.charge+blooms)
-	if g.charge==6 and game.left(g):
-		cat_hit = game.purr_target(g)
-		if cat_hit>=0:
-			g.charge = 0
-			if cat_hit in g.block:
-				g.block[cat_hit].hp = 1
-				damage(cat_hit,99)
-			elif game.color(g,cat_hit):
-				next[cat_hit] = true
-			else:
-				damage(cat_hit,99)
-			while next:
-				wave()
+	spend_charge()
 	g.blooms += blooms
 	if not tool and g.weed and g.weed.size()==before.weed.size() and before.next_weed>=0:
 		g.weed[before.next_weed] = 1
 	game.tune(g)
 	var falling = game.settle(g,anchor)
-	var reward = not tool and path.size()>=7
-	if reward:
-		if game.color(g,tip) and not game.star_at(g,tip):
-			g.tiles[tip].star = true
-			g.tiles[tip].s = 9
-		else:
-			game.plant(g,1)
+	var reward = 0 if tool else reward_link(path)
 	var released = g.rose>=0 and not g.rose in g.block
 	if released:
 		g.rose = -1
@@ -230,6 +246,6 @@ func resolve(engine,before,path,tool):
 	g.next_weed = game.weed_target(g)
 	var win = game.left(g)==0
 	var shuffled = not win and game.ensure(g)
-	return {"g":g,"cat_hit":cat_hit,"new_star":reward,"released":released,"activated":not crosses.is_empty(),
+	return {"g":g,"cat_hits":cat_hits,"new_stars":reward,"released":released,"activated":not crosses.is_empty(),
 		"link_points":link_points,"bloom_points":bloom_points,"depth":depth,"force":force,"mega":mega,"win":win,"waves":waves,"blooms":blooms,"crosses":crosses.keys(),
 		"affected":affected.keys(),"falling":falling,"shuffled":shuffled,"points":g.score-before.score}

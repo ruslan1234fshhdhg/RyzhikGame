@@ -110,12 +110,15 @@ func run():
 	assert(app.locked)
 	await wait_move()
 	assert(app.p.round)
-	app.p.round = app.game.start(1,1001)
+	# Покупка декора после урока требует хотя бы двух звёзд.
+	var opening = JSON.parse_string(FileAccess.get_file_as_string("res://tests/star_replays.json"))[0]
+	app.p.round = app.game.start(1,int(opening.seed))
 	app.play()
 	while app.p.round and app.p.round.moves:
 		app.commit(app.game.hint(app.p.round))
 		await wait_move()
 	assert(app.view == "adopt")
+	assert(app.p.stars[1]==3)
 	var name_field = app.screen.find_children("*","LineEdit",true,false)[0]
 	click(name_field.get_global_transform()*(name_field.size*0.5))
 	await process_frame

@@ -140,6 +140,7 @@ func run():
 	check_session()
 	check_balance()
 	check_math()
+	check_skill()
 	check_wonders()
 	print("PASS rules, goals, lives, economy, pet, recovery, migration")
 	quit()
@@ -173,12 +174,12 @@ func check_wonders():
 	assert(pay.finish(state,true) and state.worn.hat=="santa")
 	assert(test.begin(15,100))
 	var r = test.move([1,11,21,31,41,51,61])
-	assert(r.new_star and game.star_at(r.g,61))
+	assert(r.new_stars==1 and game.star_at(r.g,61))
 	assert(test.move([61]).activated)
 	var ice = game.start(6,102)
 	ice.charge = 6
 	r = game.turn(ice,game.hint(ice))
-	assert(r.cat_hit>=0 and r.g.charge==0)
+	assert(r.cat_hits.size()>=1 and r.g.charge<6)
 	var weed = game.start(28,342)
 	weed.turn = 2
 	weed.next_weed = game.weed_target(weed)
@@ -240,7 +241,7 @@ func check_math():
 		buds.tiles[i] = {"c":"t","s":2}
 	buds.block[13].hp = 22
 	r = game.turn(buds,link)
-	assert(r.new_star and r.g.block[13].hp==8)
+	assert(r.new_stars==1 and r.g.block[13].hp==8)
 	assert(r.g.tiles.values().filter(func(f):return f.get("star",false)).size()==3)
 	var win = game.start(3,5297)
 	win.y = game.spec(win).target
@@ -291,6 +292,68 @@ func check_math():
 		var points_path = game.score_hint(g)
 		assert(game.turn(g,points_path) and g==snapshot)
 	print("PASS bloom math, previews, rewards, saves")
+
+func check_skill():
+	assert(game.stage(1)<game.stage(2) and game.stage(2)<game.stage(3))
+	for count in [5,6,12,18,19]:
+		var field = game.start(2,95)
+		field.charge = 2 if count==19 else 0
+		for i in game.geo(field).ids:
+			if i in game.geo(field).ids.slice(0,count):
+				field.tiles[i].s = 7
+			else:
+				field.tiles.erase(i)
+				field.block[i] = {"kind":"crates","hp":30}
+		var before = field.duplicate(true)
+		var r = game.turn(field,[0],"paw")
+		assert(field==before and r.blooms==count)
+		assert(r.cat_hits.size()==int(count/6.0) and r.g.charge==(count+field.charge)%6)
+		var visited = []
+		for hit in r.cat_hits:
+			assert(not hit.cell in visited and not hit.cell in r.g.block)
+			visited.append(hit.cell)
+		if count==5:
+			var follow = game.turn(r.g,[0],"paw")
+			assert(follow.cat_hits.size()==1 and follow.g.charge==0)
+	# После полной очистки до оседания нет ни одной цели для лапки.
+	var empty = game.start(3,916)
+	for i in empty.tiles:
+		empty.tiles[i] = {"c":"b","s":7}
+	var cleared = game.turn(empty,[0],"paw")
+	assert(cleared.cat_hits.is_empty() and cleared.g.charge==empty.tiles.size())
+	var resumed = game.turn(cleared.g,[0],"paw")
+	assert(resumed.cat_hits.size()==int((cleared.g.charge+1)/6.0))
+	var g = game.start(2,345)
+	for i in g.tiles:
+		g.tiles[i] = {"c":"t","s":1}
+	var path = [0,1,2,3,4,5,16,15,14,13,12,11,10,20,21]
+	for length in [6,7,9,10,13,14,15]:
+		var expected = {6:0,7:1,9:1,10:2,13:2,14:3,15:3}[length]
+		var r = game.turn(g,path.slice(0,length))
+		assert(r and r.new_stars==expected)
+		assert(r.g.tiles.values().filter(func(f):return f.get("star",false)).size()==expected)
+		for n in expected:
+			assert(game.star_at(r.g,path[length-1-n]))
+	g.score = game.spec(g).target
+	g.tiles[0].s = 9
+	g.tiles[13].s = 7
+	g.tiles[14].s = 8
+	assert(game.bee_target(g) in [13,14])
+	var flight = game.bee_flight(g,true)
+	assert(flight[0].cell in [13,14] and flight[0].depth>=2)
+	for n in range(1,flight.size()):
+		var board = flight[n-1].board
+		board.id = g.id
+		assert(flight[n].cell==game.bee_target(board))
+	g.tiles[13].s = 5
+	g.tiles[14].s = 6
+	assert(game.bee_target(g)==0)
+	g.tiles[0].s = 1
+	var chosen = game.bee_target(g)
+	assert(13 in game.geo(g).near[chosen] and 14 in game.geo(g).near[chosen])
+	g.seed = 2577
+	assert(game.bee_target(g)==chosen)
+	print("PASS skill: charge queue, rainbow tiers, bee priorities")
 
 func check_session():
 	var tester = Profile.new()

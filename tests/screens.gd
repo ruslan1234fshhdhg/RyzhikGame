@@ -72,6 +72,43 @@ func run():
 	await capture("rose")
 	app.test_level(15)
 	await capture("mega")
+	app.test_level(2,8192)
+	var demo = app.p.round
+	demo.erase("spawned")
+	for i in demo.tiles:
+		demo.tiles[i] = {"c":"tybp"[int(i/10.0)%4],"s":1+i%3}
+	for n in 9:
+		demo.tiles[[10,11,12,30,31,32,50,51,52][n]] = {"c":"t","s":n+1}
+	app.play()
+	await capture("strength")
+	app.board.relaxed = true
+	await capture("strength_calm")
+	app.board.relaxed = false
+	for i in demo.tiles:
+		demo.tiles[i] = {"c":"t","s":1}
+	var long_path = [0,1,2,3,4,5,16,15,14,13,12,11,10,20]
+	app.board.path = long_path
+	app.line_change(long_path,false)
+	await capture("long_link")
+	app.commit(long_path)
+	while app.locked:
+		await process_frame
+	await capture("rainbows")
+	app.test_level(2,8193)
+	demo = app.p.round
+	demo.charge = 0
+	for i in demo.tiles:
+		demo.tiles[i] = {"c":"tybp"[i%4],"s":7 if i<25 else 1}
+	app.play()
+	app.board.tool = "paw"
+	app.commit([0])
+	assert(app.board.result.cat_hits.size()==3)
+	assert(app.board.paw_times[0]<app.board.paw_times[1] and app.board.paw_times[1]<app.board.paw_times[2])
+	while app.board.time<app.board.paw_times[1]-0.3:
+		await process_frame
+	await capture("paws")
+	while app.locked:
+		await process_frame
 	for id in [7,11,28,53,76,100]:
 		app.test_level(id)
 		await capture("level"+str(id))

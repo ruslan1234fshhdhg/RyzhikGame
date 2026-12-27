@@ -569,7 +569,7 @@ func tip(g):
 	if not g.turn and g.get("spawned",0):
 		return "Коснись радужного бутона, чтобы ударить крестом."
 	if g.id==2 and g.turn:
-		return "Семь цветов в цепочке дают радужный супербутон."
+		return "За 7, 10 и 14 звеньев получишь 1, 2 и 3 радужных бутона."
 	if g.next_weed>=0:
 		return "Плющ займёт метку. Закончи цепочку у плюща!"
 	if not game.main_left(g) and game.points_left(g):
@@ -579,6 +579,11 @@ func tip(g):
 		2: return "От 10 силы цветок раскроется и даст соседям +3."
 		7: return TIPS.pots
 	return TIPS.get(game.spec(g).mode,"Сила суммируется в конце цепочки. От 10 — цветение, от 37 — мегацветение.")
+
+func charge_caption(value):
+	if value>game.PURR_COST:
+		return "Мур ×%d +%d" % [int(value/game.PURR_COST),value%game.PURR_COST]
+	return "Мур %d/6" % value
 
 func play():
 	change("play")
@@ -621,9 +626,9 @@ func play():
 	board.tone.connect(audio.link)
 	var strip = panel(screen,26,h-375,1028,175,"124442f5","ffe8ae",54,9,"203828")
 	mascot = picture(strip,"watch",12,-19,160,160)
-	charge_label = label(strip,"Мур %d/6" % g.charge,4,125,179,46,34,GOLD)
+	charge_label = label(strip,charge_caption(g.charge),4,125,179,46,34,GOLD)
 	panel(strip,29,116,132,11,"183037","183037",5)
-	charge_fill = paint(strip,29,116,g.charge*22,11,"ffbd4f")
+	charge_fill = paint(strip,29,116,mini(g.charge,game.PURR_COST)*22,11,"ffbd4f")
 	mood = ""
 	react("sad" if g.moves<3 else "watch")
 	panel(strip,206,16,590,34,"062d2f","427068",16)
@@ -770,8 +775,8 @@ func line_change(path,guide):
 		effect = "Каскад ×%d" % r.depth
 	var progress = game.main_left(g)-game.main_left(r.g)
 	var delta = "Останется %d" % game.main_left(r.g) if progress>0 else "Цель пока без изменений"
-	if r.new_star:
-		delta = "Радужный бутон  ·  "+delta if progress>0 else "Радужный бутон"
+	if r.new_stars:
+		delta = "Радужные ×%d" % r.new_stars + ("  ·  "+delta if progress>0 else "")
 	if r.win:
 		delta = "Победа!"
 	elif r.g.moves==0:
@@ -787,11 +792,11 @@ func commit(path):
 		return
 	locked = true
 	save()
-	charge_label.text = "Мур %d/6" % r.g.charge
-	charge_fill.size.x = r.g.charge*22
+	charge_label.text = charge_caption(r.g.charge)
+	charge_fill.size.x = mini(r.g.charge,game.PURR_COST)*22
 	if r.g.ice!=board.g.ice:
 		audio.cue(audio.CRACK)
-	if r.cat_hit>=0:
+	if r.cat_hits:
 		audio.effect(true)
 	board.animate(r,path[-1])
 	draw_hud(r.g,r.g.score-r.points)
@@ -820,12 +825,15 @@ func commit(path):
 		tw.tween_property(fly,"modulate:a",0.0,0.21).set_delay(0.63)
 		tw.chain().tween_callback(fly.queue_free)
 	last_tip = "Добавили новую цепочку. Ход сохранён." if r.shuffled else ""
-	if r.cat_hit>=0:
-		last_tip = "Шесть цветений! Рыжик помог лапкой."
+	if r.cat_hits or r.new_stars:
+		var rewards = []
+		if r.cat_hits:
+			rewards.append("Лапка Рыжика ×%d" % r.cat_hits.size())
+		if r.new_stars:
+			rewards.append("Радужные бутоны ×%d" % r.new_stars)
+		last_tip = "  ·  ".join(rewards)
 	elif r.released:
 		last_tip = "Роза раскрылась! На поле два супербутона."
-	elif r.new_star:
-		last_tip = "Нажми на радужный бутон. Он бьёт крестом!"
 
 func after_move():
 	locked = false

@@ -8,6 +8,8 @@ const ScorePlanner = preload("res://systems/score_planner.gd")
 const DIFFICULTY = ["Обычный","Сложный","Суперсложный"]
 const BLOOM = 10
 const SUPER = 37
+const PURR_COST = 6
+const RIPE = BLOOM - 3
 const BloomMove = preload("res://systems/bloom_move.gd")
 const OBSTACLES = ["snow","pots","crates","leaves"]
 const TOOLS = ["paw", "water", "line", "sun"]
@@ -66,7 +68,10 @@ func flower(g):
 	return {"c":color_id,"s":1+roll(g,3)}
 
 func stage(value):
-	return clampi(ceili(float(value)/2.0),1,5)
+	return 5 if value>=RIPE else clampi(value,1,4)
+
+func rainbow_count(length):
+	return int(length>=7)+int(length>=10)+int(length>=14)
 
 func start(id, origin):
 	var l = LEVELS[id - 1]
@@ -137,11 +142,13 @@ func plant(g,count,full=false):
 	for i in geo(g).ids:
 		if color(g,i) and not g.tiles[i].get("star",false):
 			ids.append(i)
-	for n in mini(count,ids.size()):
+	var planted = mini(count,ids.size())
+	for n in planted:
 		var i = ids.pop_at(roll(g,ids.size()))
 		if not full:
 			g.tiles[i].star = true
 		g.tiles[i].s = 7 if not full else 9
+	return planted
 
 # Помогаем на старте видимой цепочкой, сохраняя препятствия, цвета и порядок выпадения.
 func prime_retry(g):
@@ -316,24 +323,44 @@ func left(g):
 func link_score(length,strength):
 	return int(10.0*pow(length,1.6))+15*strength if length>=3 else 0
 
+# В равных условиях остаётся первая клетка в порядке обхода поля.
+func bee_target(field):
+	var layout = geo(field)
+	var best = -1
+	var highest = -1
+	for i in layout.ids:
+		if not color(field,i):
+			continue
+		var strength = field.tiles[i].s
+		var ripe = 0
+		var growth = 0
+		for j in layout.near[i]:
+			if color(field,j):
+				var value = field.tiles[j].s
+				ripe += int(value>=RIPE)
+				growth += maxi(0,value-3)
+		# Сначала зрелость цели, затем число готовых соседей, рост вокруг и сила.
+		var rank = int(strength>=RIPE)*10000 + ripe*1000 + growth*10 + strength
+		if rank>highest:
+			highest = rank
+			best = i
+	return best
+
 func bee_flight(g, animate = false):
 	var flight = []
 	if classic or not g.moves or left(g):
 		return flight
 	var field = g.duplicate(true)
-	var cells = geo(g).ids
 	for n in g.moves:
-		var start_at = roll(field,cells.size())
-		for offset in cells.size():
-			var cell = cells[(start_at+offset)%cells.size()]
-			if color(field,cell):
-				var event = BloomMove.new().pollinate(self,field,cell)
-				if animate:
-					# Кадры живут только до конца анимации, в профиль не попадают.
-					event.board = {"tiles":field.tiles,"block":field.block,"ice":field.ice,
-						"weed":field.weed,"rose":field.rose}.duplicate(true)
-				flight.append(event)
-				break
+		var cell = bee_target(field)
+		if cell<0:
+			break
+		var event = BloomMove.new().pollinate(self,field,cell)
+		if animate:
+			# Кадры живут только до конца анимации, в профиль не попадают.
+			event.board = {"tiles":field.tiles,"block":field.block,"ice":field.ice,
+				"weed":field.weed,"rose":field.rose}.duplicate(true)
+		flight.append(event)
 	return flight
 
 func final_score(g):
@@ -683,7 +710,7 @@ func hint(g, return_move = false):
 			weight += 9*int(i in g.ice or i in g.weed)+14*int(star_at(g,i))
 		while true:
 			var end = path[-1]
-			var value = strength + weight + impact[end] + 8*int(strength>=BLOOM) + 32*int(path.size()>=7)
+			var value = strength + weight + impact[end] + 8*int(strength>=BLOOM) + 32*rainbow_count(path.size())
 			if end in g.block:
 				value += 45
 			if mode==c:
@@ -736,7 +763,7 @@ func hint(g, return_move = false):
 			return r if return_move else path
 		# Для предметных задач оцениваем площадь раскрытия и препятствия.
 		# Глубокий каскад очков сам по себе не приближает к ленте или горшку.
-		var value = r.points+90*int(r.new_star)
+		var value = r.points+90*r.new_stars
 		if mode!="score":
 			value -= r.link_points+r.bloom_points
 			value += r.force*(20 if r.mega else 10)+r.blooms*(95+5*r.blooms)
