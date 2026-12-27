@@ -137,6 +137,7 @@ func run():
 	for hits in 3:
 		pots = game.turn(pots,[3],"paw").g
 		assert(pots.block.get(3,{}).get("hp",0)==2-hits)
+	check_session()
 	check_balance()
 	check_math()
 	check_wonders()
@@ -205,15 +206,15 @@ func check_math():
 		g.tiles[i] = {"c":"t","s":3}
 	var copy = g.duplicate(true)
 	var r = game.turn(g,row)
-	assert(g==copy and r.g.tiles[12].s==9 and r.points==90 and not r.blooms)
+	assert(g==copy and r.g.tiles[12].s==9 and r.points==192 and not r.blooms)
 	assert(r.g.tiles[13].s==1 and r.g.t==2)
 	g.tiles[10].s = 4
 	r = game.turn(g,row)
-	assert(r.force==10 and r.points==200 and r.blooms==1 and r.g.tiles[13].s==4)
+	assert(r.force==10 and r.points==307 and r.blooms==1 and r.g.tiles[13].s==4)
 	g.tiles[13].s = 7
 	g.tiles[14].s = 7
 	r = game.turn(g,row)
-	assert(r.blooms==3 and r.points==430 and r.g.charge==3)
+	assert(r.blooms==3 and r.points==807 and r.depth==3 and r.bloom_points==600 and r.g.charge==3)
 	for i in g.tiles:
 		g.tiles[i] = {"c":"y","s":1}
 	for i in [10,11,12,13,14]:
@@ -225,7 +226,7 @@ func check_math():
 	g.tiles[10].s = 9
 	r = game.turn(g,row)
 	assert(r.mega and r.force==37 and r.g.tiles[15].s==7 and r.g.tiles[16].s==4)
-	assert(r.points==840 and r.g.mega==1)
+	assert(r.points==786 and r.g.mega==1)
 	g.tiles[15].star = true
 	g.tiles[15].s = 7
 	g.tiles[16].star = true
@@ -243,8 +244,17 @@ func check_math():
 	assert(r.g.tiles.values().filter(func(f):return f.get("star",false)).size()==3)
 	var win = game.start(3,5297)
 	win.y = game.spec(win).target
-	assert(not game.left(win) and game.stars(win)==1)
-	assert(game.final_score(win)==win.moves*game.BONUS)
+	assert(not game.left(win) and game.stars(win)>=1)
+	var before = win.duplicate(true)
+	var flight = game.bee_flight(win,true)
+	assert(flight.size()==win.moves and game.final_score(win)==flight[-1].total and win==before)
+	var total = win.score
+	for event in flight:
+		assert(event.points>=100 and event.waves.size()>=event.depth and event.depth>=1)
+		total += event.points
+		assert(event.total==total)
+	assert(game.stars(win,total)==game.stars(win))
+	assert(game.link_score(8,16)>game.link_score(4,8)*2)
 	var old = Profile.new()
 	var data = old.fresh()
 	data.round = win
@@ -256,6 +266,7 @@ func check_math():
 	var saved = Profile.new()
 	var active = saved.fresh()
 	active.round = game.start(19,123)
+	active.round.math_version = 7
 	active.round.score = 3430
 	active.name = "Кот"
 	saved.migrate(active)
@@ -272,7 +283,55 @@ func check_math():
 			g = r.g
 		assert(not game.left(g))
 		print("REPLAY ",sample," ",g.turn," ходов, осталось ",game.left(g)," очки ",g.score)
+	for id in range(1,101):
+		g = game.start(id,13700+id)
+		game.prepare_record(g)
+		assert(game.valid(g,g.record_path) and game.turn(g,g.record_path).depth>=2, str(id))
+		var snapshot = g.duplicate(true)
+		var points_path = game.score_hint(g)
+		assert(game.turn(g,points_path) and g==snapshot)
 	print("PASS bloom math, previews, rewards, saves")
+
+func check_session():
+	var tester = Profile.new()
+	var state = tester.p
+	assert(not tester.rewarded_available())
+	state.stars = {1:1,2:2,3:3}
+	assert(tester.rewarded_available() and not tester.record_help(3))
+	assert(tester.begin(2,77))
+	var g = state.round
+	assert(game.valid(g,g.record_path))
+	var first = tester.move(g.record_path)
+	assert(first.depth>=2 and first.g.favored!="")
+	tester.session.seconds = 170
+	tester.lose()
+	assert(state.stats.quit==1 and state.stats.history[0].sec==170)
+	state.settings.record_help = false
+	assert(tester.begin(2,77) and not state.round.has("record_path"))
+	state.round.moves = 0
+	state.round.turn = 3
+	var offer = preload("res://systems/test_ads.gd").new()
+	tester.ad_ready = false
+	offer.request("moves")
+	assert(not offer.finish(tester,true) and not state.stats.ads)
+	tester.ad_ready = true
+	offer.request("moves")
+	assert(offer.finish(tester,true) and not offer.finish(tester,true))
+	assert(state.stats.ads==1 and state.round.continued==3 and not state.round.near)
+	state.round.score = game.spec(state.round).target-1
+	var result = tester.move(game.hint(state.round))
+	assert(result.win and state.stats.saved==1 and state.stats.revives==1)
+	assert(state.stats.history[-1].score==state.result.score)
+	assert(state.result.score==game.final_score(state.last) and state.result.bee_points==state.result.score-state.last.score)
+	assert(result.flight.size()==state.result.moves and not state.last.has("flight"))
+	for i in 65:
+		tester.session.close_round(state,game,state.last,true)
+	assert(state.stats.history.size()==60)
+	state.settings.stats = false
+	var snapshot = state.stats.duplicate(true)
+	tester.session.close_round(state,game,state.last,true)
+	assert(state.stats==snapshot)
+	print("PASS replay, local stats, offers, bee totals")
 
 func check_balance():
 	var totals = [0,0,0]

@@ -15,6 +15,7 @@ function Invoke-RyzhikTest {
 try {
     Invoke-RyzhikTest 'import' @('--headless','--import') ''
     Invoke-RyzhikTest 'rules' @('--headless','--quit-after','4','--script','tests/rules.gd') 'PASS rules'
+    Invoke-RyzhikTest 'verify_stars' @('--headless','--quit-after','4','--script','tests/verify_stars.gd') 'PASS 100 three-star replays'
     $simulation = @('--headless','--quit-after','4','--script','tests/simulate.gd')
     if ($Compare) {$simulation += @('--','--trace')}
     Invoke-RyzhikTest 'simulation' $simulation 'PASS 2000 games'

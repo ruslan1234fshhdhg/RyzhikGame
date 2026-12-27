@@ -3,7 +3,8 @@ extends RefCounted
 const Catalog = preload("res://levels/catalog.gd")
 var LEVELS = preload("res://levels/campaign.gd").LEVELS
 var classic = false
-const BONUS = 300
+const SCORE_VERSION = 9
+const ScorePlanner = preload("res://systems/score_planner.gd")
 const DIFFICULTY = ["Обычный","Сложный","Суперсложный"]
 const BLOOM = 10
 const SUPER = 37
@@ -51,7 +52,13 @@ func roll(g, n):
 	return (g.seed * n) >> 32
 
 func flower(g):
-	var color_id = "tybp"[roll(g, 3 if g.id < 4 else 4)]
+	var palette = 3 if g.id < 4 else 4
+	var color_id
+	if g.get("favored",""):
+		var draw = roll(g,palette*100+18)
+		color_id = g.favored if draw>=palette*100 else "tybp"[int(draw/100.0)]
+	else:
+		color_id = "tybp"[roll(g,palette)]
 	if classic:
 		return {"c":color_id,"s":1+roll(g,3)}
 	if g.get("bias","") and roll(g,100)<18:
@@ -106,7 +113,7 @@ func start(id, origin):
 
 func prepare(g):
 	g.charge = 0
-	g.math_version = 7
+	g.math_version = SCORE_VERSION
 	g.blooms = 0
 	g.assist = false
 	g.luck = 1.0
@@ -159,6 +166,50 @@ func prime_retry(g):
 			g.tiles[i].s = maxi(minimum,g.tiles[i].s)
 	g.retry_path = best
 
+# Для перепрохождения на звёзды оставляем место у конца цепочки
+# для цветка, который раскроется от первой волны. Блоки и ленты не трогаем.
+func prepare_record(g):
+	var layout = geo(g)
+	var route = []
+	if g.id in [1,15]:
+		route = [11,21,32,41,51] if g.id==1 else [1,11,21,31,41,51,61]
+		for i in layout.near[route[-1]]:
+			if color(g,i) and not i in route:
+				route.append(i)
+				break
+	else:
+		var offset = posmod(g.origin,layout.ids.size())
+		for length in [8,7,6,5,4]:
+			for n in layout.ids.size():
+				var i = layout.ids[(n+offset)%layout.ids.size()]
+				if color(g,i) and not star_at(g,i) and build_route(g,[i],length,route):
+					break
+			if route:
+				break
+	if route.size()<4:
+		return
+	var adjacent = route.pop_back()
+	var c = color(g,route[0])
+	if spec(g).mode in ["t","y","b","p"]:
+		c = spec(g).mode
+	for i in route:
+		g.tiles[i].c = c
+		g.tiles[i].s = maxi(4,g.tiles[i].s)
+	g.tiles[adjacent].s = maxi(7,g.tiles[adjacent].s)
+	g.record_path = route
+
+func build_route(g,path,length,route):
+	if path.size()==length:
+		route.assign(path)
+		return true
+	for i in geo(g).near[path[-1]]:
+		if not i in path and color(g,i) and not star_at(g,i) and build_route(g,path+[i],length,route):
+			return true
+	return false
+
+func score_hint(g):
+	return ScorePlanner.new().pick(self,g)
+
 func weed_target(g):
 	for i in g.weed:
 		for j in geo(g).near[i]:
@@ -169,8 +220,18 @@ func weed_target(g):
 # Не менять уже видимое поле. Дополнительная помощь только по выбору игрока.
 func tune(g):
 	g.bias = ""
+	if g.has("record_path"):
+		var counts = {}
+		var most = 0
+		g.favored = ""
+		for tile in g.tiles.values():
+			if tile.has("c"):
+				counts[tile.c] = counts.get(tile.c,0)+1
+				if counts[tile.c]>most:
+					most = counts[tile.c]
+					g.favored = tile.c
 	var mode = spec(g).mode
-	if g.assist and g.moves<=3 and g.moves>0 and main_left(g):
+	if (g.extra or (g.assist and g.moves<=3)) and g.moves>0 and main_left(g):
 		if mode in ["t","y","b","p"]:
 			g.bias = mode
 		else:
@@ -178,6 +239,12 @@ func tune(g):
 				if g.block[i].has("c"):
 					g.bias = g.block[i].c
 					return
+			var pick = purr_target(g) if g.extra else -1
+			if pick>=0:
+				for i in geo(g).near[pick]:
+					if color(g,i):
+						g.bias = color(g,i)
+						return
 			g.bias = "tybp"[roll(g,3 if g.id<4 else 4)]
 
 func star_at(g,i):
@@ -246,17 +313,45 @@ func points_left(g):
 func left(g):
 	return main_left(g) + points_left(g)
 
-func final_score(g):
-	return g.score+g.moves*(500 if classic else BONUS)
+func link_score(length,strength):
+	return int(10.0*pow(length,1.6))+15*strength if length>=3 else 0
 
-func stars(g):
+func bee_flight(g, animate = false):
+	var flight = []
+	if classic or not g.moves or left(g):
+		return flight
+	var field = g.duplicate(true)
+	var cells = geo(g).ids
+	for n in g.moves:
+		var start_at = roll(field,cells.size())
+		for offset in cells.size():
+			var cell = cells[(start_at+offset)%cells.size()]
+			if color(field,cell):
+				var event = BloomMove.new().pollinate(self,field,cell)
+				if animate:
+					# Кадры живут только до конца анимации, в профиль не попадают.
+					event.board = {"tiles":field.tiles,"block":field.block,"ice":field.ice,
+						"weed":field.weed,"rose":field.rose}.duplicate(true)
+				flight.append(event)
+				break
+	return flight
+
+func final_score(g):
+	if classic:
+		return g.score+500*g.moves
+	var flight = bee_flight(g)
+	return flight[-1].total if flight else g.score
+
+func stars(g,score = -1):
 	if left(g):
 		return 0
+	if score<0:
+		score = final_score(g)
 	var rating = 0
 	for t in spec(g).thresholds:
-		if final_score(g) >= t:
+		if score>=t:
 			rating += 1
-	return maxi(1, rating)
+	return maxi(1,rating)
 
 func power(g, path):
 	var total = 0
@@ -548,7 +643,7 @@ func turn(before, path, tool = ""):
 		"affected":affected.keys(), "falling":falling, "shuffled":shuffled, "points":g.score-before.score}
 
 # Подсказка учитывает конец пути и проверяет результат нескольких разных ходов.
-func hint(g):
+func hint(g, return_move = false):
 	if classic:
 		return reference_hint(g)
 	var mode = spec(g).mode
@@ -633,12 +728,18 @@ func hint(g):
 			check.append(top.slice(0,length))
 			check.append(top.slice(top.size()-length))
 	var choice = []
+	var best_result
 	var highest = -INF
 	for path in check:
 		var r = turn(g,path)
 		if r.win:
-			return path
+			return r if return_move else path
+		# Для предметных задач оцениваем площадь раскрытия и препятствия.
+		# Глубокий каскад очков сам по себе не приближает к ленте или горшку.
 		var value = r.points+90*int(r.new_star)
+		if mode!="score":
+			value -= r.link_points+r.bloom_points
+			value += r.force*(20 if r.mega else 10)+r.blooms*(95+5*r.blooms)
 		if mode!="score":
 			value -= main_left(r.g)*(6000 if mode in ["drop","mega","buds"] else 650)
 		if mode in OBSTACLES or mode in ["buds","drop"]:
@@ -652,4 +753,5 @@ func hint(g):
 		if value>highest:
 			highest = value
 			choice = path
-	return choice
+			best_result = r
+	return best_result if return_move else choice

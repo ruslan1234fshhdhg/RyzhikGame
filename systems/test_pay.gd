@@ -14,6 +14,14 @@ func finish(p, accepted):
 	pending = -1
 	if not accepted or i < 0 or serial <= p.receipt or (i == 5 and p.items.has("starter")):
 		return false
+	if not grant(p,i):
+		return false
+	p.receipt = serial
+	if p.settings.get("stats",true):
+		p.stats.orders += 1
+	return true
+
+func grant(p,i):
 	if i in SPECIAL:
 		match i:
 			6: p.coins += 120
@@ -28,11 +36,9 @@ func finish(p, accepted):
 					return false
 				p.items[key] = true
 				p.worn.hat = key
-		p.receipt = serial
 		return true
 	if i>=PACKS.size():
 		return false
-	p.receipt = serial
 	p.gems += PACKS[i][0]
 	if i == 5:
 		p.items.starter = true

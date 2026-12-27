@@ -91,6 +91,27 @@ func run():
 	app.dialog("developer")
 	app.popup.force_result(true)
 	await capture("win")
+	app.dialog("statistics")
+	await capture("stats")
+	app.p.stars[2] = 1
+	app.dialog("level",2)
+	await capture("record")
+	app.test_level(2,741)
+	app.dialog("mission")
+	app.popup.score_reveal()
+	await capture("score_hint")
+	app.test_level(2,742)
+	app.p.round.score = app.game.spec(app.p.round).target-1
+	app.p.round.moves = 5
+	app.play()
+	app.commit(app.p.round.record_path)
+	while app.locked and app.board.bonus_count==0:
+		await process_frame
+	await capture("bees")
+	while app.locked:
+		await process_frame
+	assert(app.p.result.score==int(app.score_label.text))
+	await capture("bee_win")
 	app.p.stars = {}
 	for i in 100:
 		app.p.stars[i+1] = 3

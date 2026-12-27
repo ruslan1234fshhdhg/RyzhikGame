@@ -10,6 +10,14 @@ func finish(profile, accepted):
 	pending = ""
 	if not accepted:
 		return false
+	var ok = grant(profile,kind)
+	if ok and profile.p.settings.get("stats",true):
+		profile.p.stats.ads += 1
+	return ok
+
+func grant(profile,kind):
+	if not profile.ad_ready:
+		return false
 	var p = profile.p
 	match kind:
 		"parcel": return profile.parcel("ad")

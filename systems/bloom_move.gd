@@ -9,6 +9,9 @@ var force = 0
 var mega = false
 var anchor = -1
 var blooms = 0
+var depth = 0
+var link_points = 0
+var bloom_points = 0
 var crosses = {}
 var affected = {}
 var waves = []
@@ -62,7 +65,8 @@ func start_link(path):
 		for i in crosses:
 			cross(i)
 		clear_lines()
-	g.score += force*(20 if mega else 10)
+	link_points = game.link_score(path.size(),force)
+	g.score += link_points
 
 func cross(i):
 	for j in layout.ids:
@@ -110,7 +114,6 @@ func wave():
 			take(i,burst)
 		if i==anchor:
 			anchor = -1
-		g.score += 100+10*blooms
 		blooms += 1
 		var strong = i==tip and mega
 		for j in layout.near[i]:
@@ -129,6 +132,10 @@ func wave():
 		hits.erase(i)
 	apply_hits(hits)
 	if burst:
+		depth += 1
+		var amount = burst.size()*100*depth
+		g.score += amount
+		bloom_points += amount
 		waves.append(burst)
 	if sweep:
 		clear_lines()
@@ -157,6 +164,19 @@ func use_tool(tool):
 						next[i] = true
 					else:
 						damage(i,3)
+
+# Пчела раскрывает цветок по тем же правилам. Нет нового хода, заряда или новой пчелы.
+func pollinate(engine,field,cell):
+	game = engine
+	g = field
+	layout = game.geo(g)
+	tip = cell
+	var prior = g.score
+	next[cell] = true
+	while next:
+		wave()
+	game.settle(g)
+	return {"cell":cell,"waves":waves,"depth":depth,"points":g.score-prior,"total":g.score}
 
 func resolve(engine,before,path,tool):
 	game = engine
@@ -211,5 +231,5 @@ func resolve(engine,before,path,tool):
 	var win = game.left(g)==0
 	var shuffled = not win and game.ensure(g)
 	return {"g":g,"cat_hit":cat_hit,"new_star":reward,"released":released,"activated":not crosses.is_empty(),
-		"force":force,"mega":mega,"win":win,"waves":waves,"blooms":blooms,"crosses":crosses.keys(),
+		"link_points":link_points,"bloom_points":bloom_points,"depth":depth,"force":force,"mega":mega,"win":win,"waves":waves,"blooms":blooms,"crosses":crosses.keys(),
 		"affected":affected.keys(),"falling":falling,"shuffled":shuffled,"points":g.score-before.score}

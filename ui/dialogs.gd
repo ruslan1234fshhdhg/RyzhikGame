@@ -140,10 +140,11 @@ func build():
 			text_line("До 10 цветы объединятся. От 10 соседи получат +3. От 37 ближний круг получит +6, второй +3.",196,38)
 			text_line(app.tip(p.round),189)
 			var ts = app.game.spec(p.round).thresholds
-			text_line("За заказ получишь звезду. Остальные зависят от очков. Пчёлы добавят по 300 за ход.",184,38)
+			text_line("За цель получишь звезду. Каждый лишний ход даёт пчелу. Её цветение и каскады приносят очки.",184,38)
 			text_line("Две звезды от %d\nТри звезды от %d" % [ts[1],ts[2]],136,42)
 			action("Попробовать",app.dismiss)
-			action("Показать цепочку",reveal,"mint",false,"hint")
+			action("Подсказка для цели",reveal,"mint",false,"hint")
+			action("Подсказка на очки",score_reveal,"plum",false,"star")
 		"win": victory()
 		"lost": defeat()
 		"tool":
@@ -197,10 +198,12 @@ func build():
 			title = "Настройки"
 			action("Звук включён" if p.settings.audio else "Звук выключен",sound,"mint",false,"sound" if p.settings.audio else "mute")
 			action("Музыка включена" if p.settings.music else "Музыка выключена",music,"mint",false,"sound" if p.settings.music else "mute")
-			for key in ["auto_hint","marks","calm","vibrate","magnet","adaptive","retry_help"]:
-				var on = p.settings.get(key,key in ["auto_hint","vibrate","magnet","retry_help"])
-				row({"retry_help":"Помощь при повторах","adaptive":"Баланс цветов","vibrate":"Вибрация","magnet":"Притяжение цветов","auto_hint":"Автоподсказки","marks":"Сила на цветах","calm":"Меньше эффектов"}[key],"Вкл." if on else "Выкл.",preference.bind(key))
-			text_line("Баланс цветов помогает на последних трёх ходах. После 3 и 5 поражений на одном заказе Рыжик может дать +2 или +4 хода и усилить цепочку. Изменения действуют со старта.",290,36)
+			for key in ["auto_hint","marks","calm","vibrate","magnet","adaptive","retry_help","record_help"]:
+				var on = p.settings.get(key,key in ["auto_hint","vibrate","magnet","retry_help","record_help"])
+				row({"record_help":"Помощь для звёзд","retry_help":"Помощь при повторах","adaptive":"Баланс цветов","vibrate":"Вибрация","magnet":"Притяжение цветов","auto_hint":"Автоподсказки","marks":"Сила на цветах","calm":"Меньше эффектов"}[key],"Вкл." if on else "Выкл.",preference.bind(key))
+			text_line("Баланс цветов помогает на последних трёх ходах. После 3 и 5 поражений на одном заказе Рыжик может дать +2 или +4 хода и усилить цепочку. Помощь для звёзд работает при повторе заказа с 1–2 звёздами. Настройки действуют со старта.",374,36)
+			row("Награды за рекламу","Вкл." if p.settings.get("rewarded",true) else "Выкл.",preference.bind("rewarded"))
+			action("Моя статистика",go("statistics"),"paper",false,"medal")
 			action("Как играть",go("help"),"paper",false,"hint")
 			action("Отчёт о проблеме",go("report"),"paper",false,"mail")
 			if OS.is_debug_build():
@@ -208,11 +211,13 @@ func build():
 			if profile.sandbox:
 				action("Вернуться в свой профиль",app.leave_test)
 			text_line("Версия "+ProjectSettings.get_setting("application/config/version")+"   ·   "+("Тестовый профиль" if profile.sandbox else ("Сохранено на устройстве" if app.saving_ok else "Ошибка сохранения")),91,35)
+		"statistics": statistics()
 		"help":
 			title = "Как играть"
 			text_line("Соедини от трёх соседних цветов одного вида. Веди обратно, чтобы убрать звено. Отпусти за полем для отмены.",248)
 			text_line("Сила складывается на последнем цветке. До 10 он растёт. От 10 зацветает и даёт соседям +3. От 37 даёт +6 рядом и +3 через клетку.",301)
-			text_line("Для победы выполни цель справа вверху. Нажми на неё, чтобы узнать подробности. За каждый оставшийся ход прилетит пчела и добавит 300 очков.",255)
+			text_line("Для победы выполни цель справа вверху. Нажми на неё, чтобы узнать подробности. За каждый оставшийся ход пчела раскроет цветок и может вызвать каскад.",255)
+			text_line("Чем длиннее цепочка и крупнее цветы, тем больше очков. В первой волне цветок даёт 100, во второй 200, в третьей 300 и так далее.",266)
 			text_line("Очки нужны для победы в заказах с медалью. В остальных они определяют звёзды.",200)
 			action("Понятно",app.dismiss)
 		"report": report()
@@ -227,6 +232,49 @@ func build():
 			text_line(arg,194)
 			action("К уровням",go("developer"))
 
+func statistics():
+	title = "Моя статистика"
+	close_action = go("settings")
+	var st = p.stats
+	var on = p.settings.get("stats",true)
+	row("Хранить на устройстве","Да" if on else "Нет",toggle_stats)
+	text_line("История последних 60 попыток и общие счётчики хранятся только в этой игре.",152,36)
+	var played = st.wins+st.losses
+	heading("Побед  ·  %d из %d" % [st.wins,played])
+	text_line("Выходы до конца ходов  ·  %d\nПродолжения  ·  %d     Из них побед  ·  %d\nПоражения в 1–2 ходах от цели  ·  %d" % [st.quit,st.revives,st.saved,st.near],184,37)
+	text_line("Тестовые просмотры  ·  %d     Покупки  ·  %d" % [st.ads,st.orders],88,36)
+	if arg=="confirm":
+		action("Подтвердить очистку",confirm_clear,"berry")
+		action("Отмена",go("statistics"),"paper")
+		return
+	if st.history:
+		heading("Последние попытки")
+		text_line("Время с начала сеанса. Для незакрытых целей показан остаток в процентах.",132,35)
+		for index in range(st.history.size()-1,-1,-1):
+			var event = st.history[index]
+			var status_text = {"wins":"Победа","losses":"Поражение","quit":"Выход"}[event.type]
+			var progress = "%d очк." % event.score if event.type=="wins" else "Осталось %d%%" % event.percent
+			var detail = "Ходов %d  ·  Каскад ×%d" % [event.turn,event.depth]
+			if event.extra:
+				detail += "  ·  +%d хода" % event.extra
+			var stamp = "%02d:%02d" % [int(event.sec/60.0),event.sec%60]
+			text_line("№%d    %s    %s    %s\n%s" % [event.level,stamp,status_text,progress,detail],136,35)
+		action("Очистить историю и счётчики",confirm_clear,"paper")
+	action("К настройкам",go("settings"),"mint")
+
+func toggle_stats():
+	p.settings.stats = not p.settings.get("stats",true)
+	app.save()
+	app.dialog("statistics")
+
+func confirm_clear():
+	if arg!="confirm":
+		app.dialog("statistics","confirm")
+		return
+	p.stats = profile.SessionStats.empty()
+	app.save()
+	app.dialog("statistics")
+
 func music():
 	p.settings.music = not p.settings.music
 	app.audio.soundtrack(p.settings.music,app.view=="play")
@@ -234,7 +282,7 @@ func music():
 	app.dialog("settings")
 
 func preference(key):
-	p.settings[key] = not p.settings.get(key,key in ["auto_hint","vibrate","magnet","retry_help"])
+	p.settings[key] = not p.settings.get(key,key in ["auto_hint","vibrate","magnet","retry_help","record_help","rewarded"])
 	app.save()
 	app.refresh()
 	app.dialog("settings")
@@ -242,6 +290,10 @@ func preference(key):
 func reveal():
 	app.dismiss()
 	app.select_tool(4)
+
+func score_reveal():
+	app.dismiss()
+	app.board.hint(true,true)
 
 func victory():
 	var r = p.result
@@ -254,7 +306,7 @@ func victory():
 	score.create_tween().tween_property(score,"scale",Vector2.ONE,0.42).from(Vector2.ONE*0.58).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	y += 165
 	if r.moves:
-		text_line("Пчёлы  ·  %d × %d = +%d очков" % [r.moves,app.game.BONUS,r.moves*app.game.BONUS],70,41)
+		text_line("Пчёлы  ·  %d     Каскады и цветы  +%d" % [r.moves,r.get("bee_points",r.moves*300)],79,38)
 	picture(body,"coin",280,y,80,80)
 	label(body,"+"+str(r.coins*(2 if r.doubled else 1)),364,y,218,80,56)
 	y += 108
@@ -284,7 +336,11 @@ func victory():
 		if r.first and r.id%25==0:
 			text_line(["За окном зацвела вишня!","Впереди летние луга!","Закружились первые листья!"][int(r.id/25.0)-1],105)
 		action("Далее  ·  "+str(r.id+1),go("level",r.id+1),"gold",false,"paw" if p.coins>=profile.FOOD else "")
-	if not r.doubled and r.coins:
+	if r.s<3:
+		var next = app.game.LEVELS[r.id-1].thresholds[r.s]
+		text_line("До следующей звезды  ·  %d очк." % maxi(0,next-r.score),80,38)
+		action("Улучшить результат",go("level",r.id),"plum",false,"star")
+	if not r.doubled and r.coins and profile.rewarded_available():
 		action("Удвоить монеты  ·  тест рекламы",go("ad","double"),"mint",false,"coin")
 	action("К миске" if profile.hungry() and p.coins>=profile.FOOD else "В лавку",app.home,"paper",false,"bowl")
 
@@ -292,7 +348,7 @@ func defeat():
 	var g = p.round
 	var left = app.game.main_left(g)
 	var mode = app.game.spec(g).mode
-	var close = g.turn and app.game.extra_distance(g)>0 and app.game.extra_distance(g,5)>0
+	var close = g.near if g.has("near") else (g.turn and app.game.extra_distance(g)>0 and app.game.extra_distance(g,5)>0)
 	title = "Ещё чуть-чуть!" if close else "Ходы закончились"
 	close_action = null
 	if not profile.unlimited():
@@ -316,6 +372,9 @@ func defeat():
 		text_line(app.tip(g),140,40)
 	if not g.extra:
 		balance()
+		var video_first = profile.rewarded_available() and profile.session.promote_video(p)
+		if video_first:
+			action("+3 хода  ·  тест рекламы",go("ad","moves"),"mint")
 		action("+5 ходов  ·  90 монет",extra.bind(90) if p.coins>=90 else go("payment",6),"mint",false,"coin")
 		if p.coins<90:
 			text_line("Не хватает %d монет. Кнопка откроет тестовый набор." % (90-p.coins),108,36)
@@ -325,7 +384,9 @@ func defeat():
 			action("+5 ходов за 9 кристаллов",extra,"gold",false,"gem")
 		else:
 			action("+5 ходов за 9  ·  В магазин",go("market"),"gold",false,"gem")
-		action("+3 хода  ·  тест рекламы",go("ad","moves"),"mint")
+		if profile.rewarded_available() and not video_first:
+			action("+3 хода  ·  тест рекламы",go("ad","moves"),"mint")
+		text_line("При продолжении Рыжик поможет с новыми цветами. Можно продолжить один раз.",119,35)
 	action("Сыграть заново",app.retry.bind(g.id),"paper",false,"restart")
 	action("Закончить попытку",abandon,"paper")
 	text_line("Жизни не тратятся" if profile.unlimited() else "Повтор или выход стоит одну жизнь",93,37)
@@ -471,6 +532,8 @@ func market():
 	title = "Магазин"
 	balance()
 	action("Копилка   ·   %d / 300" % p.jar,go("bank"),"paper",false,"bank")
+	if profile.session.preference(p)=="shop" and p.gems>=profile.PRICES[0] and profile.available(0):
+		action("Усилители  ·  Лапка",go("tool",0),"mint",false,"paw")
 	row("120 монет","Тест · 79 ₽",go("payment",6),false,"coin")
 	if not p.round and p.name:
 		action("Наряды и игрушки",go("wardrobe"),"paper",false,"cap")
@@ -598,6 +661,7 @@ func developer():
 	for i in 2:
 		button(body,["+500","+100"][i],6+i*435,y,416,106,funds.bind(i),"gold",47,["coin","gem"][i])
 	y += 137
+	row("Ролик готов","Да" if profile.ad_ready else "Нет",toggle.bind("ad_ready"))
 	action("Все усилители  ×10",unlock,"paper",false,"paw")
 	action("Проверить покупку  ·  10",go("payment",0),"paper",false,"gem")
 	action("Отчёт о проблеме",go("report"),"paper")
@@ -755,6 +819,8 @@ func level():
 	y += 117
 	if aid:
 		text_line("Включена помощь Рыжика\n+%d хода уже в запасе и усилена цепочка" % aid,132,38,Color("117462"))
+	if profile.record_help(arg):
+		text_line("Для рекорда есть готовая цепочка. Частый цвет будет выпадать чуть чаще.",142,36,Color("117462"))
 	if arg in p.best:
 		text_line("Рекорд  "+str(p.best[arg]),60,37)
 	if outfit.charge or outfit.gold or outfit.stars:
@@ -827,7 +893,8 @@ func parcel():
 		parcel_time = text_line("Откроется через "+app.parcel_countdown(),80)
 		balance()
 		action("Открыть за 50 монет",open_parcel.bind("coins"),"gold",p.coins<50,"coin")
-		action("Открыть  ·  тест рекламы",go("ad","parcel"),"mint")
+		if profile.rewarded_available():
+			action("Открыть  ·  тест рекламы",go("ad","parcel"),"mint")
 		action("Подождать",app.dismiss,"paper")
 
 func open_parcel(method):

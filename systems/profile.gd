@@ -1,5 +1,8 @@
 extends RefCounted
 
+const SessionStats = preload("res://systems/session_stats.gd")
+var session = SessionStats.new()
+var ad_ready = true
 const Diary = preload("res://systems/diary.gd")
 const PERKS = {"bowtie":"+5% монет","cap":"+1 мур","honey":"+8% монет","mouse":"+1 мур","scarf":"+1 ход","roses":"+15% монет","crown":"+2 мур","moon":"+1 супербутон","specs":"Подсказка через 3 с","santa":"+1 ход","beehat":"+1 супербутон"}
 const Game = preload("res://systems/game.gd")
@@ -34,7 +37,7 @@ var infinite_lives = false
 var infinite_moves = false
 
 func fresh():
-	return {"version":3,"name":"","stars":{},"best":{},"coins":0,"gems":0,"stock":[0,0,0,0],
+	return {"stats":SessionStats.empty(),"version":3,"name":"","stars":{},"best":{},"coins":0,"gems":0,"stock":[0,0,0,0],
 		"meals":0,"worn":{},"fed":0,"treat":0,"round":null,"items":{},"lives":5,"refill":0,"unlimited":0,
 		"day":"","daily":0,"claimed":"","wins":0,"streak":0,"flowers":0,"mega":0,"pets":0,
 		"prizes":{},"settings":{"audio":true,"music":true},"bouquet":["t","y","p","b","t"],"attempts":{},"losses":{},
@@ -67,6 +70,12 @@ func migrate(data):
 		for f in g.tiles.values():
 			if f.has("s"):
 				f.s = mini(9,2*f.s-1)
+	if p.round and p.round.get("math_version",7)<Game.SCORE_VERSION:
+		var spec = game.spec(p.round)
+		if spec.has("previous_target"):
+			# В начатой партии сохраняем выполненную долю прежней цели.
+			p.round.score = ceili(float(p.round.score)*spec.target/spec.previous_target)
+		p.round.math_version = Game.SCORE_VERSION
 	# Цель по очкам могла снизиться после обновления кампании.
 	if p.round and not game.left(p.round):
 		tick()
@@ -157,6 +166,12 @@ func retry_help(id, pending = false):
 	var count = p.losses.get(id,0)+int(pending)
 	return 4 if count>=5 else (2 if count>=3 else 0)
 
+func rewarded_available():
+	return ad_ready and (sandbox or p.stars.size()>=3) and p.settings.get("rewarded",true)
+
+func record_help(id):
+	return p.settings.get("record_help",true) and p.stars.get(id,0) in [1,2]
+
 func streak_charge():
 	return mini(3,p.streak)
 
@@ -185,6 +200,7 @@ func begin(id, origin = -1, starters = []):
 	p.round = game.start(id,origin)
 	var g = p.round
 	var bonus = outfit()
+	g.goal_size = game.left(g)
 	g.assist = p.settings.get("adaptive",false)
 	g.starters = picked
 	g.retry_moves = retry_help(id)
@@ -205,6 +221,8 @@ func begin(id, origin = -1, starters = []):
 		g.spawned = gifts
 	if g.retry_moves:
 		game.prime_retry(g)
+	if record_help(id):
+		game.prepare_record(g)
 	return true
 
 func lose(ms = now()):
@@ -214,6 +232,7 @@ func lose(ms = now()):
 	if p.round.moves==0 and p.round.turn>0 and game.left(p.round):
 		var id = p.round.id
 		p.losses[id] = mini(5,p.losses.get(id,0)+1)
+	session.close_round(p,game,p.round,false)
 	p.last = p.round
 	p.round = null
 	p.streak = 0
@@ -223,16 +242,20 @@ func lose(ms = now()):
 		p.refill = ms + CLOCK
 	p.lives -= 1
 
-func win():
+func win(animation = null):
 	var g = p.round
 	if not g or game.left(g):
 		return null
 	var id = g.id
 	p.losses.erase(id)
-	var s = game.stars(g)
+	var flight = game.bee_flight(g,animation!=null)
+	if animation!=null:
+		animation.flight = flight
+	var score = flight[-1].total if flight else g.score
+	session.close_round(p,game,g,true,score)
+	var s = game.stars(g,score)
 	var first = not p.stars.has(id)
 	var up = maxi(0,s - p.stars.get(id,0))
-	var score = game.final_score(g)
 	var record = score>p.best.get(id,0)
 	p.best[id] = maxi(p.best.get(id,0),score)
 	p.stars[id] = maxi(p.stars.get(id,0),s)
@@ -265,7 +288,7 @@ func win():
 	p.bouquet = [flowers[1],flowers[0],flowers[2],flowers[0],flowers[1]]
 	p.last = g
 	p.round = null
-	p.result = {"id":id,"s":s,"coins":coins,"score":score,"up":up,"first":first,"moves":g.moves,"doubled":false,"record":record,"counted":counted,"saved":saved,"guest":guest}
+	p.result = {"id":id,"s":s,"coins":coins,"score":score,"up":up,"first":first,"moves":g.moves,"bee_points":score-g.score,"doubled":false,"record":record,"counted":counted,"saved":saved,"guest":guest}
 	return p.result
 
 func move(path, tool = ""):
@@ -282,13 +305,16 @@ func move(path, tool = ""):
 		p.stock[idx] -= 1
 	elif infinite_moves:
 		r.g.moves += 1
+	r.g.peak = maxi(r.g.get("peak",0),r.depth)
 	p.round = r.g
+	if not r.win and not r.g.moves and not r.g.extra:
+		r.g.near = game.extra_distance(r.g)>0 and game.extra_distance(r.g,5)>0
 	for wave in r.waves:
 		p.flowers += wave.size()
 	if r.mega:
 		p.mega += 1
 	if r.win:
-		win()
+		win(r)
 	return r
 
 func more(price):
@@ -298,8 +324,13 @@ func more(price):
 		p.coins -= price
 	else:
 		p.gems -= price
+	p.round.before_extra = game.left(p.round)
+	p.round.near = false
 	p.round.extra = true
 	p.round.moves = 5 if price else 3
+	p.round.continued = p.round.moves
+	if p.settings.get("stats",true):
+		p.stats.revives += 1
 	p.round.log.append(["extra",p.round.moves])
 	return true
 

@@ -65,7 +65,7 @@ func cancel():
 	changed.emit(path,false)
 	queue_redraw()
 
-func hint(_full = true):
+func hint(_full = true, for_score = false):
 	if result or pointer != -2 or not g.moves:
 		return
 	tool = ""
@@ -75,7 +75,10 @@ func hint(_full = true):
 		if not game.valid(g,path):
 			lesson = false
 	if not lesson:
-		path = game.hint(g)
+		if not g.turn and g.has("record_path") and not for_score:
+			path = g.record_path.duplicate()
+		else:
+			path = game.score_hint(g) if for_score else game.hint(g)
 		lesson = teach and not g.log and path.size()>1
 	guide = true
 	changed.emit(path,true)
@@ -186,11 +189,7 @@ func animate(r,tip):
 	fall_at = r.waves.size()*wave_gap + (0.55 if r.mega else 0.41)
 	finish_at = fall_at + 0.43
 	if r.win and r.g.moves:
-		for i in geo.ids:
-			if game.color(r.g,i):
-				targets.append(i)
-		if targets.is_empty():
-			targets.append(tip)
+		targets = r.flight
 	bloom.emit()
 	queue_redraw()
 
@@ -217,15 +216,19 @@ func _process(delta):
 		if int(time/wave_gap) > wave and wave+1 < result.waves.size():
 			tone.emit(wave+3)
 		if time >= finish_at:
-			if targets and bonus_count < result.g.moves:
-				var count = mini(result.g.moves,1+floori((time-finish_at)/bonus_delay()))
+			if targets and bonus_count < targets.size():
+				var count = mini(targets.size(),1+floori((time-finish_at)/bonus_delay()))
 				while bonus_count < count:
 					if not bonus_count:
 						finale.emit()
-					burst(point(bonus_target(bonus_count)),9,0.78,Color("ffde54"),time+0.12)
+					var event = targets[bonus_count]
+					var at = finish_at+bonus_count*bonus_delay()
+					for n in event.waves.size():
+						for cell in event.waves[n]:
+							burst(point(cell),6 if n==0 else 3,0.75,Color("ffde54"),at+0.11+0.06*n)
 					bonus_count += 1
-				bonus.emit(result.g.moves-bonus_count,result.g.score+game.BONUS*bonus_count)
-			if targets and time < finish_at + bonus_delay()*(result.g.moves-1)+0.58:
+				bonus.emit(targets.size()-bonus_count,targets[bonus_count-1].total)
+			if targets and time < finish_at + bonus_delay()*(targets.size()-1)+0.72:
 				queue_redraw()
 				return
 			g = result.g
@@ -244,10 +247,10 @@ func _process(delta):
 			hint(false)
 
 func bonus_delay():
-	return minf(0.24,1.65/maxi(1,result.g.moves))
+	return minf(0.55,3.8/maxi(1,targets.size()))
 
 func bonus_target(index):
-	return targets[(index*11+g.id)%targets.size()]
+	return targets[index].cell
 
 func icon(key, pos, side, tint = Color.WHITE):
 	draw_texture_rect(Kit.art(key),Rect2(pos-Vector2.ONE*side*0.5,Vector2.ONE*side),false,tint)
@@ -264,6 +267,13 @@ func _draw():
 		return
 	var falling = result != null and time >= fall_at
 	var state = result.g if falling else g
+	if falling and bonus_count:
+		var index = bonus_count-1
+		var age = time-finish_at-index*bonus_delay()
+		if age<minf(0.31,bonus_delay()*0.8):
+			index -= 1
+		if index>=0:
+			state = targets[index].board
 	var selected = PackedVector2Array()
 	var pulse = sin(elapsed*5.0) if not relaxed else 0.0
 	for i in geo.ids:
@@ -406,6 +416,12 @@ func effects():
 				var pos = Vector2(125,-32).lerp(dest,minf(1,t*3))
 				draw_line(pos.lerp(dest,0.4),dest,Color(1,0.88,0.23,1-t),9,true)
 				icon("bee",pos,107,Color(1,1,1,1-t*t))
+			var event = targets[n]
+			for j in event.waves.size():
+				var phase = (time-finish_at-n*bonus_delay()-0.1-0.06*j)/0.31
+				if phase>0 and phase<1:
+					for cell in event.waves[j]:
+						draw_arc(point(cell),36+63*phase,0,TAU,32,Color(1,0.9,0.31,1-phase),9,true)
 	if time < 0.78 and not relaxed:
 		var amount = time/0.78
 		for i in result.affected:
@@ -444,10 +460,12 @@ func effects():
 		draw_arc(point(tip_id),(520 if result.mega else 286)*t,0,TAU,80,Color(1,0.95,0.49,1-t),16,true)
 	for n in range(maxi(0,bonus_count-6),bonus_count):
 		var t = clampf((time-finish_at-n*bonus_delay())/0.57,0,1)
+		if t>=1 or relaxed:
+			continue
 		var pos = point(bonus_target(n))
 		var origin = Vector2(clampf(pos.x,111,969)-108,pos.y-95*t)
-		draw_string_outline(Kit.BODY,origin,"+"+str(game.BONUS),HORIZONTAL_ALIGNMENT_CENTER,216,64,13,Color("51331e",1-t*t))
-		draw_string(Kit.BODY,origin,"+"+str(game.BONUS),HORIZONTAL_ALIGNMENT_CENTER,216,64,Color("fff697",1-t*t))
+		draw_string_outline(Kit.BODY,origin,"+"+str(targets[n].points),HORIZONTAL_ALIGNMENT_CENTER,216,64,13,Color("51331e",1-t*t))
+		draw_string(Kit.BODY,origin,"+"+str(targets[n].points),HORIZONTAL_ALIGNMENT_CENTER,216,64,Color("fff697",1-t*t))
 
 func face(state,i,pos,factor,alpha,opening):
 	var tint = Color(1,1,1,alpha)

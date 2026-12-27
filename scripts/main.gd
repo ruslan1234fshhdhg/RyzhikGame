@@ -118,6 +118,8 @@ func back(android):
 func _process(delta):
 	if not initialized:
 		return
+	if get_window().has_focus():
+		profile.session.seconds += minf(delta,1.0)
 	age += delta
 	if age >= 1:
 		age = 0
@@ -556,6 +558,10 @@ func retry(id):
 	begin(id,origin)
 
 func tip(g):
+	if g.extra and g.moves:
+		return "Продолжение с помощью Рыжика. Новые цветы помогут собрать цепочку."
+	if not g.turn and g.has("record_path"):
+		return "Попробуй побить рекорд! Рыжик подготовил цепочку рядом со зрелым цветком."
 	if not g.turn and g.get("retry_moves",0):
 		return "Рыжик усилил цепочку и дал ещё %d хода!" % g.retry_moves
 	if g.get("rose",-1)>=0 and not g.turn:
@@ -663,7 +669,7 @@ func collect_bonus(remaining,score):
 		points_tween.kill()
 	moves_label.text = str(remaining)
 	set_score(score,game.spec(p.last).thresholds)
-	note.text = "Победа! Пчёлы за ходы  ·  %d × %d очков" % [p.last.moves,game.BONUS]
+	note.text = "Пчёлы  ·  %d из %d   ·   +%d очков" % [p.last.moves-remaining,p.last.moves,score-p.last.score]
 	react("happy")
 	if remaining%3==0:
 		audio.effect()
@@ -760,6 +766,8 @@ func line_change(path,guide):
 		effect = "Удар крестом"
 	if guide:
 		effect = "Нажми на радужный бутон" if path.size()==1 else "Веди от лапки к звезде"
+	if r.depth>1:
+		effect = "Каскад ×%d" % r.depth
 	var progress = game.main_left(g)-game.main_left(r.g)
 	var delta = "Останется %d" % game.main_left(r.g) if progress>0 else "Цель пока без изменений"
 	if r.new_star:
@@ -788,12 +796,14 @@ func commit(path):
 	board.animate(r,path[-1])
 	draw_hud(r.g,r.g.score-r.points)
 	react("happy" if r.win or r.mega else ("wink" if r.waves.size()>1 else "watch"))
-	note.text = ("Победа! Бонус за ходы  ·  %d × %d" % [r.g.moves,game.BONUS] if r.g.moves else "Заказ выполнен!") if r.win else mission(r.g)
+	note.text = ("Победа! Пчёлы раскрывают цветы  ·  %d" % r.g.moves if r.g.moves else "Заказ выполнен!") if r.win else mission(r.g)
 	bar.size.x = 0
 	power_label.text = "Сила"
 	var combo = r.win or (r.g.moves>0 and (r.mega or r.blooms>=4))
+	if r.depth>1 and not r.win:
+		note.text = "Каскад ×%d   ·   +%d за цветение" % [r.depth,r.bloom_points]
 	if combo:
-		var praise = "Победа!" if r.win else ("Мегацветение!" if r.mega else "Цветопад!")
+		var praise = "Победа!" if r.win else ("Мегацветение!" if r.mega else "Каскад ×%d" % r.depth if r.depth>1 else "Цветопад!")
 		var shout = label(screen,praise,20,h*0.37,1040,218,156,Color("fff8bd"),HAND,23)
 		shout.pivot_offset = shout.size*0.5
 		shout.add_theme_color_override("font_outline_color",Color("b33662"))
