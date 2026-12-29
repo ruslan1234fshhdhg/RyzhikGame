@@ -16,10 +16,10 @@ func pick(engine,g):
 	layout = game.geo(g)
 	var moves = [game.hint(g)]
 	for i in layout.ids:
-		if game.star_at(g,i):
+		if game.star_at(g,i) and game.selectable(g,i):
 			moves.append([i])
 		var color = game.color(g,i)
-		if color:
+		if color and game.selectable(g,i):
 			visit([i],color,g.tiles[i].s,0)
 	var options = ranked.values()
 	options.sort_custom(func(a,b): return a[0]>b[0])
@@ -45,13 +45,13 @@ func visit(path,c,strength,rainbows):
 	seen += 1
 	var cell = path[-1]
 	rainbows += int(game.star_at(board,cell))
-	if path.size()>=3:
-		var estimate = game.link_score(path.size(),strength)+500*rainbows
-		if strength>=game.BLOOM or rainbows:
+	if path.size()>=game.balance(board).min_chain:
+		var estimate = game.link_score(path.size(),strength,game.balance(board))+500*rainbows
+		if strength>=game.balance(board).bloom or rainbows:
 			for i in layout.near[cell]:
-				if not i in path and board.tiles.get(i,{}).get("s",0)>=7:
+				if not i in path and board.tiles.get(i,{}).get("s",0)>=game.ripe(board):
 					estimate += 240
-		if strength>=game.SUPER:
+		if strength>=game.balance(board).mega:
 			estimate += 650
 		if cell in board.block and board.block[cell].hp<=strength:
 			estimate += 700
@@ -60,7 +60,7 @@ func visit(path,c,strength,rainbows):
 	if cell in board.block or path.size()>=20:
 		return
 	for i in layout.near[cell]:
-		if not i in path and game.target_color(board,i)==c:
+		if not i in path and game.selectable(board,i) and game.target_color(board,i)==c:
 			path.append(i)
 			visit(path,c,strength+board.tiles.get(i,{}).get("s",0),rainbows)
 			path.pop_back()

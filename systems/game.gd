@@ -373,14 +373,42 @@ func prepare_record(g):
 	if route.size()<4:
 		return
 	var adjacent = route.pop_back()
+	var source = -1
+	while route.size()>=balance(g).min_chain:
+		source = record_neighbor(g,route)
+		if source>=0:
+			break
+		route.reverse()
+		source = record_neighbor(g,route)
+		if source>=0:
+			break
+		route.reverse()
+		route.pop_back()
+	if source<0:
+		return
+	adjacent = source
 	var c = color(g,route[0])
 	if spec(g).mode in ["t","y","b","p"]:
 		c = spec(g).mode
 	for i in route:
 		g.tiles[i].c = c
 		g.tiles[i].s = maxi(4,g.tiles[i].s)
-	g.tiles[adjacent].s = maxi(7,g.tiles[adjacent].s)
+	g.tiles[adjacent].s = maxi(ripe(g),g.tiles[adjacent].s)
 	g.record_path = route
+
+# Учитываем первичное падение при выборе подготовленного соседа.
+func record_neighbor(g,route):
+	var layout = geo(g)
+	var probe = g.duplicate(true)
+	for i in route.slice(0,-1):
+		probe.tiles.erase(i)
+	for i in probe.tiles:
+		probe.tiles[i].source = i
+	gravity(probe,route[-1])
+	for i in layout.near[route[-1]]:
+		if color(probe,i):
+			return probe.tiles[i].source
+	return -1
 
 func build_route(g,path,length,route):
 	if path.size()==length:

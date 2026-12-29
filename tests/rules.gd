@@ -42,6 +42,7 @@ func run():
 	assert(game.turn(g,[0],"water").g.tiles[0].s == g.tiles[0].s+2)
 	profile = Profile.new()
 	game = profile.game
+	game.profile_name = game.Balance.FULL
 	var p = profile.p
 	var ms = profile.now()
 	assert(not p.gems and not profile.begin(2))
@@ -148,6 +149,7 @@ func run():
 
 func check_wonders():
 	var test = Profile.new()
+	test.game.profile_name = game.Balance.FULL
 	test.test_profile()
 	var state = test.p
 	assert(test.parcel("coins") and not test.parcel("ad"))
@@ -208,15 +210,15 @@ func check_math():
 		g.tiles[i] = {"c":"t","s":3}
 	var copy = g.duplicate(true)
 	var r = game.turn(g,row)
-	assert(g==copy and r.g.tiles[12].s==9 and r.points==192 and not r.blooms)
+	assert(g==copy and r.g.tiles[12].s==9 and r.points==90 and not r.blooms)
 	assert(r.g.tiles[13].s==1 and r.g.t==2)
 	g.tiles[10].s = 4
 	r = game.turn(g,row)
-	assert(r.force==10 and r.points==307 and r.blooms==1 and r.g.tiles[13].s==4)
+	assert(r.force==10 and r.points==200 and r.blooms==1 and r.g.tiles[13].s==4)
 	g.tiles[13].s = 7
 	g.tiles[14].s = 7
 	r = game.turn(g,row)
-	assert(r.blooms==3 and r.points==807 and r.depth==3 and r.bloom_points==600 and r.g.charge==3)
+	assert(r.blooms==3 and r.points==430 and r.depth==3 and r.bloom_points==330 and r.g.charge==3)
 	for i in g.tiles:
 		g.tiles[i] = {"c":"y","s":1}
 	for i in [10,11,12,13,14]:
@@ -228,7 +230,7 @@ func check_math():
 	g.tiles[10].s = 9
 	r = game.turn(g,row)
 	assert(r.mega and r.force==37 and r.g.tiles[15].s==7 and r.g.tiles[16].s==4)
-	assert(r.points==786 and r.g.mega==1)
+	assert(r.points==470 and r.g.mega==1)
 	g.tiles[15].star = true
 	g.tiles[15].s = 7
 	g.tiles[16].star = true
@@ -241,9 +243,10 @@ func check_math():
 	for i in link.slice(0,7):
 		buds.tiles[i] = {"c":"t","s":2}
 	buds.block[13].hp = 22
+	var stars_before = buds.tiles.values().filter(func(f):return f.get("star",false)).size()
 	r = game.turn(buds,link)
 	assert(r.new_stars==1 and r.g.block[13].hp==8)
-	assert(r.g.tiles.values().filter(func(f):return f.get("star",false)).size()==3)
+	assert(r.g.tiles.values().filter(func(f):return f.get("star",false)).size()==stars_before+1)
 	var win = game.start(3,5297)
 	win.y = game.spec(win).target
 	assert(not game.left(win) and game.stars(win)>=1)
@@ -256,7 +259,7 @@ func check_math():
 		total += event.points
 		assert(event.total==total)
 	assert(game.stars(win,total)==game.stars(win))
-	assert(game.link_score(8,16)>game.link_score(4,8)*2)
+	assert(game.link_score(8,16)==game.link_score(4,8)*2)
 	var old = Profile.new()
 	var data = old.fresh()
 	data.round = win
@@ -368,12 +371,12 @@ func check_rng():
 		assert(g.origin==seed_value and check.penalty==0)
 		assert(g.block==first.block and g.ice==first.ice)
 		var candidate = first
-		for n in game.OPENING_TRIES:
+		for n in game.balance(g).opening_tries:
 			if not game.opening_metrics(candidate).penalty:
 				assert(candidate==g)
 				break
 			rerolled = true
-			candidate = game.deal(14,seed_value,candidate.seed)
+			candidate = game.deal(14,seed_value,candidate.opening_seed)
 	assert(rerolled)
 	var field = game.start(14,222)
 	for f in field.tiles.values():
@@ -395,7 +398,7 @@ func check_rng():
 	assert(not game.options(dead,true))
 	var blocks = dead.block.duplicate(true)
 	assert(game.ensure(dead) and game.options(dead,true))
-	assert(game.useful_triple(dead,"t") and dead.block==blocks)
+	assert(game.valid(dead,game.options(dead,true)[0]) and dead.block==blocks)
 	# Проверяем строгую границу дефицита на 10 и 11 цветах.
 	var dry = game.start(14,222)
 	dry.tiles.clear()
@@ -433,6 +436,7 @@ func check_rng():
 
 func check_session():
 	var tester = Profile.new()
+	tester.game.profile_name = game.Balance.FULL
 	var state = tester.p
 	assert(not tester.rewarded_available())
 	state.stars = {1:1,2:2,3:3}
@@ -490,6 +494,7 @@ func check_balance():
 	for id in 4:
 		assert(game.LEVELS[id].difficulty==0)
 	var run = Profile.new()
+	run.game.profile_name = game.Balance.FULL
 	run.test_profile()
 	for id in [6,5,11]:
 		run.p.streak = 8
@@ -501,6 +506,7 @@ func check_balance():
 	run.p.streak = 3
 	assert(run.start_charge()==6 and not run.begin(6,84,[0]) and run.p.stock[0]==5)
 	var tester = Profile.new()
+	tester.game.profile_name = game.Balance.FULL
 	tester.test_profile()
 	var state = tester.p
 	var base = game.LEVELS[10].moves

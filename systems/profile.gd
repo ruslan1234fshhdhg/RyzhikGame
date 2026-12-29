@@ -153,15 +153,17 @@ func parcel(method,ms=now()):
 	return true
 
 func outfit():
+	if not game.enabled("outfit"):
+		return {"moves":0,"charge":0,"stars":0,"gold":0}
 	var items = p.worn.values()
-	return {"moves":int("scarf" in items)+int("santa" in items),
+	return {"moves":(int("scarf" in items)+int("santa" in items)) if game.enabled("moves") else 0,
 		"charge":int("cap" in items)+int("mouse" in items)+2*int("crown" in items),
 		"stars":int("moon" in items)+int("beehat" in items),
 		"gold":5*int("bowtie" in items)+15*int("roses" in items)+8*int("honey" in items)}
 
 # Счётчик хранится отдельно для каждого заказа. Выход на паузе не ускоряет помощь.
 func retry_help(id, pending = false):
-	if not p.settings.get("retry_help",true):
+	if not game.enabled("retry") or not p.settings.get("retry_help",true):
 		return 0
 	var count = p.losses.get(id,0)+int(pending)
 	return 4 if count>=5 else (2 if count>=3 else 0)
@@ -170,13 +172,18 @@ func rewarded_available():
 	return ad_ready and (sandbox or p.stars.size()>=3) and p.settings.get("rewarded",true)
 
 func record_help(id):
-	return p.settings.get("record_help",true) and p.stars.get(id,0) in [1,2]
+	return game.enabled("record") and p.settings.get("record_help",true) and p.stars.get(id,0) in [1,2]
 
 func streak_charge():
-	return mini(3,p.streak)
+	return mini(3,p.streak) if game.enabled("streak") else 0
 
 func start_charge(with_paw = false):
-	return mini(6,outfit().charge+streak_charge()+(3 if with_paw else 0))
+	if not game.enabled("cat"):
+		return 0
+	return mini(Game.PURR_COST,outfit().charge+streak_charge()+(3 if with_paw else 0))
+
+func can_start(idx):
+	return game.enabled("tools") and ((idx==0 and game.enabled("cat")) or (idx==1 and game.enabled("boost")) or (idx==2 and game.enabled("rainbow")))
 
 func begin(id, origin = -1, starters = []):
 	tick()
@@ -188,9 +195,9 @@ func begin(id, origin = -1, starters = []):
 		return false
 	var picked = []
 	for idx in starters:
-		if idx not in [0,1,2] or idx in picked or not available(idx) or not p.stock[idx]:
+		if idx not in [0,1,2] or idx in picked or not can_start(idx) or not available(idx) or not p.stock[idx]:
 			return false
-		if idx==0 and start_charge()==6:
+		if idx==0 and start_charge()==Game.PURR_COST:
 			return false
 		picked.append(idx)
 	if origin < 0:
@@ -201,16 +208,17 @@ func begin(id, origin = -1, starters = []):
 	var g = p.round
 	var bonus = outfit()
 	g.goal_size = game.left(g)
-	g.assist = p.settings.get("adaptive",false)
+	g.assist = game.enabled("adaptive") and p.settings.get("adaptive",false)
 	g.starters = picked
 	g.retry_moves = retry_help(id)
-	g.moves += bonus.moves+g.retry_moves
+	g.moves += bonus.moves+(g.retry_moves if game.enabled("moves") else 0)
 	g.limit = g.moves
 	g.charge = start_charge(0 in picked)
 	g.gold = bonus.gold
-	g.guide_time = 3 if p.worn.has("face") else 4
-	var gifts = bonus.stars+mini(2,p.surprise)
-	p.surprise -= mini(2,p.surprise)
+	g.guide_time = 3 if game.enabled("outfit") and p.worn.has("face") else 4
+	var surprise = mini(2,p.surprise) if game.enabled("rainbow") else 0
+	var gifts = bonus.stars+surprise if game.enabled("rainbow") else 0
+	p.surprise -= surprise
 	for idx in picked:
 		p.stock[idx] -= 1
 		match idx:
@@ -219,9 +227,9 @@ func begin(id, origin = -1, starters = []):
 	if gifts:
 		game.plant(g,gifts)
 		g.spawned = gifts
-	if g.retry_moves:
+	if g.retry_moves and game.enabled("boost"):
 		game.prime_retry(g)
-	if record_help(id):
+	if record_help(id) and game.enabled("boost"):
 		game.prepare_record(g)
 	return true
 
@@ -291,6 +299,9 @@ func win(animation = null):
 	p.result = {"id":id,"s":s,"coins":coins,"score":score,"up":up,"first":first,"moves":g.moves,"bee_points":score-g.score,"doubled":false,"record":record,"counted":counted,"saved":saved,"guest":guest}
 	return p.result
 
+var last_report = {}
+var capture_moves = false
+
 func move(path, tool = ""):
 	if not p.round:
 		return null
@@ -300,14 +311,16 @@ func move(path, tool = ""):
 	var r = game.turn(p.round,path,tool)
 	if not r:
 		return null
+	if OS.is_debug_build() and capture_moves:
+		last_report = preload("res://systems/move_replay.gd").report(game,p.round,path,tool,r)
 	tick()
 	if tool:
 		p.stock[idx] -= 1
-	elif infinite_moves:
+	elif infinite_moves and game.enabled("moves"):
 		r.g.moves += 1
 	r.g.peak = maxi(r.g.get("peak",0),r.depth)
 	p.round = r.g
-	if not r.win and not r.g.moves and not r.g.extra:
+	if game.enabled("moves") and not r.win and not r.g.moves and not r.g.extra:
 		r.g.near = game.extra_distance(r.g)>0 and game.extra_distance(r.g,5)>0
 	for wave in r.waves:
 		p.flowers += wave.size()
@@ -318,7 +331,7 @@ func move(path, tool = ""):
 	return r
 
 func more(price):
-	if not p.round or p.round.moves or p.round.extra or not price in [0,9,90] or (p.coins<90 if price==90 else p.gems<price):
+	if not game.enabled("moves") or not p.round or p.round.moves or p.round.extra or not price in [0,9,90] or (p.coins<90 if price==90 else p.gems<price):
 		return false
 	if price==90:
 		p.coins -= price
