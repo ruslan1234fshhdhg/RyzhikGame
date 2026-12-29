@@ -136,12 +136,15 @@ func build():
 				picture(body,"t",37+161*i,y,136,136).texture = flower("t",i+1)
 				label(body,["1","2","3","4–6","7–9"][i],36+161*i,y+129,136,63,41)
 			y += 204
-			text_line("Золотое кольцо — цветок готов к взрыву. За каждые 6 цветений Рыжик бьёт лапкой.",144,37)
-			text_line("За 7, 10 и 14 звеньев получишь 1, 2 и 3 радужных бутона. Нажми для удара крестом.",148,37)
+			text_line("Золотое кольцо отмечает цветок, которому хватит одной вспышки рядом.",144,37)
+			if app.game.enabled("cat"):
+				text_line("За каждые 6 цветений Рыжик бьёт лапкой.",96,37)
+			if app.game.enabled("long_chain") and app.game.enabled("rainbow"):
+				text_line("За 7, 10 и 14 звеньев получишь 1, 2 и 3 радужных бутона.",148,37)
 			text_line("От 10 силы соседи получат +3. От 37 первый круг получит +6, второй +3.",140,37)
 			text_line(app.TIPS.get(app.game.spec(p.round).mode,"Сила складывается на последнем цветке."),136,37)
 			var ts = app.game.spec(p.round).thresholds
-			text_line("За цель получишь звезду. За каждый лишний ход пчела раскроет цветок, начиная со зрелых.",148,37)
+			text_line("За цель получишь звезду. Очки за цветение растут с каждым раскрытием за ход.",148,37)
 			text_line("Две звезды от %d\nТри звезды от %d" % [ts[1],ts[2]],136,42)
 			action("Попробовать",app.dismiss)
 			action("Подсказка для цели",reveal,"mint",false,"hint")
@@ -217,8 +220,8 @@ func build():
 			title = "Как играть"
 			text_line("Соедини от трёх соседних цветов одного вида. Веди обратно, чтобы убрать звено. Отпусти за полем для отмены.",248)
 			text_line("Сила складывается на последнем цветке. До 10 он растёт. От 10 зацветает и даёт соседям +3. От 37 даёт +6 рядом и +3 через клетку.",301)
-			text_line("Для победы выполни цель справа вверху. Нажми на неё, чтобы узнать подробности. За каждый оставшийся ход пчела раскроет цветок и может вызвать каскад.",255)
-			text_line("Чем длиннее цепочка и крупнее цветы, тем больше очков. В первой волне цветок даёт 100, во второй 200, в третьей 300 и так далее.",266)
+			text_line("Для победы выполни цель справа вверху. Нажми на неё, чтобы узнать подробности. У большого бутона закончи цепочку на самом бутоне его цвета или вызови цветение рядом.",255)
+			text_line("Каждая единица силы даёт 10 очков. Первое цветение за ход даёт ещё 100, второе 110, третье 120 и так далее.",266)
 			text_line("Очки нужны для победы в заказах с медалью. В остальных они определяют звёзды.",200)
 			action("Понятно",app.dismiss)
 		"report": report()
@@ -306,7 +309,7 @@ func victory():
 	score.pivot_offset = score.size/2
 	score.create_tween().tween_property(score,"scale",Vector2.ONE,0.42).from(Vector2.ONE*0.58).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	y += 165
-	if r.moves:
+	if r.moves and app.game.enabled("bees"):
 		text_line("Пчёлы  ·  %d     Каскады и цветы  +%d" % [r.moves,r.get("bee_points",r.moves*300)],79,38)
 	picture(body,"coin",280,y,80,80)
 	label(body,"+"+str(r.coins*(2 if r.doubled else 1)),364,y,218,80,56)
@@ -349,7 +352,7 @@ func defeat():
 	var g = p.round
 	var left = app.game.main_left(g)
 	var mode = app.game.spec(g).mode
-	var close = g.near if g.has("near") else (g.turn and app.game.extra_distance(g)>0 and app.game.extra_distance(g,5)>0)
+	var close = app.game.enabled("moves") and g.get("near",false)
 	title = "Ещё чуть-чуть!" if close else "Ходы закончились"
 	close_action = null
 	if not profile.unlimited():
@@ -371,7 +374,7 @@ func defeat():
 		text_line("При повторе Рыжик усилит цепочку и даст ещё %d хода." % aid,140,39,Color("117462"))
 	else:
 		text_line(app.tip(g),140,40)
-	if not g.extra:
+	if not g.extra and app.game.enabled("moves"):
 		balance()
 		var video_first = profile.rewarded_available() and profile.session.promote_video(p)
 		if video_first:
@@ -651,6 +654,21 @@ func developer():
 	action("Вернуться в свой профиль",app.leave_test,"mint")
 	var g = p.round if p.round else p.last
 	action("Повторить с тем же seed",replay,"paper",not g,"restart")
+	action("Новый seed",new_seed,"paper",not g)
+	row("PURE_GAMEPLAY","Да" if app.game.profile_name=="PURE_GAMEPLAY" else "Нет",switch_mode)
+	row("Волны",["Обычно","Медленно","Шаг","Сразу"][app.playback],speed)
+	if app.playback==2:
+		text_line("Коснись поля или нажми пробел для следующей волны.",104,34)
+	action("Сохранить JSON хода",app.save_move,"paper",not profile.last_report)
+	action("Повторить из JSON",app.replay_move,"paper")
+	if g:
+		text_line("Seed "+str(g.origin),70,35)
+	if app.game.profile_name=="FULL":
+		heading("Изменение начнёт уровень заново")
+		var labels = ["Лапка Рыжика","Усиление","Доп. ходы","Серия","Одежда","Рекорды","После проигрыша","Длина цепочки","Радужные","Дождь","Роза","Инструменты","Пчёлы","Адаптация","Помощь цветом"]
+		for k in labels.size():
+			var key = app.game.Balance.FEATURES[k]
+			row(labels[k],"Да" if app.game.enabled(key) else "Нет",switch_mode.bind(key))
 	for i in 2:
 		button(body,["Победа","Поражение"][i],6+i*435,y,416,106,force_result.bind(i==0),"gold",44,"",not p.round)
 	y += 137
@@ -668,6 +686,28 @@ func developer():
 	action("Отчёт о проблеме",go("report"),"paper")
 	action("Самопроверка 100 уровней",self_check,"mint")
 	action("Сброс тестового профиля",go("reset"),"paper")
+
+func speed():
+	app.playback = (app.playback+1)%4
+	if is_instance_valid(app.board):
+		app.board.playback = app.playback
+	app.dialog("developer")
+
+func switch_mode(key=""):
+	if not OS.is_debug_build() or not profile.sandbox:
+		return
+	if key:
+		app.game.modifiers[key] = not app.game.enabled(key)
+	else:
+		app.game.profile_name = "FULL" if app.game.profile_name=="PURE_GAMEPLAY" else "PURE_GAMEPLAY"
+		app.game.modifiers.clear()
+	if p.round:
+		app.test_level(p.round.id,p.round.origin)
+	app.dialog("developer")
+
+func new_seed():
+	var g = p.round if p.round else p.last
+	app.test_level(g.id,(g.origin+0x9e3779b9) & 0xffffffff)
 
 func replay():
 	var g = p.round if p.round else p.last
@@ -826,13 +866,13 @@ func level():
 		text_line("Рекорд  "+str(p.best[arg]),60,37)
 	if outfit.charge or outfit.gold or outfit.stars:
 		text_line("Наряд   ·   Мур +%d   ·   Золото +%d%%   ·   Бутоны +%d" % [outfit.charge,outfit.gold,outfit.stars],92,33)
-	text_line("Выбери усилители для старта",70,41)
+	text_line("Выбери усилители для старта" if app.game.enabled("tools") else "Чистая игра без усилителей",70,41)
 	var paw = profile.start_charge(true)-profile.start_charge()
 	for i in 3:
-		var b = button(body,"",6+i*285,y,269,165,toggle_start.bind(i),"paper",45,"",not profile.available(i) or not p.stock[i] or (i==0 and not paw))
+		var b = button(body,"",6+i*285,y,269,165,toggle_start.bind(i),"paper",45,"",not profile.can_start(i) or not profile.available(i) or not p.stock[i] or (i==0 and not paw))
 		picture(b,app.TOOL_ICONS[i],22,13,83,83,INK if i==0 else Color.WHITE)
 		label(b,"×"+str(p.stock[i]) if profile.available(i) else "Ур. "+str(profile.OPEN[i]),104,4,150,90,39)
-		label(b,["Мур полон" if not paw else "+%d Мур" % paw,"6 цветков","2 бутона"][i],7,94,255,60,37)
+		label(b,"Выкл." if not profile.can_start(i) else ["Мур полон" if not paw else "+%d Мур" % paw,"6 цветков","2 бутона"][i],7,94,255,60,37)
 		choices.append(b)
 	y += 194
 	var series = profile.streak_charge()
@@ -846,6 +886,8 @@ func level():
 		action("Магазин усилителей",go("market"),"paper")
 
 func start_summary():
+	if not app.game.enabled("tools"):
+		return "Выбирай, где вырастить следующий цветок"
 	return "Серия +%d Мур   ·   Мур %d/6   ·   Бутонов %d" % [profile.streak_charge(),profile.start_charge(0 in starters),start_base+2*int(2 in starters)]
 
 func toggle_start(i):

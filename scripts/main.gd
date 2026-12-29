@@ -13,7 +13,7 @@ var charge_label
 var charge_fill
 const GOALS = {"pots":"Разбей горшки","snow":"Растопи сугробы","crates":"Разбери ящики","leaves":"Собери листья","t":"Собери тюльпаны","p":"Собери сакуру","y":"Собери подсолнухи","b":"Собери васильки","score":"Набери очки","buds":"Раскрой большие бутоны","ice":"Растопи лёд","weed":"Убери плющ","drop":"Опусти ленты вниз","blooms":"Раскрой цветы"}
 const SYMBOLS = {"ice":"ice","score":"medal","pots":"vase","buds":"p","weed":"ivy","drop":"ribbon","blooms":"sunlight"}
-const TIPS = {"pots":"Трижды закончи цепочку у горшка.","snow":"Растопи сугробы двумя волнами рядом.","crates":"Закончи цепочку у ящика. Цветение снимает два слоя.","leaves":"Закончи цепочку около листьев.","buds":"Закончи линию на бутоне того же цвета или вызови цветение рядом.","ice":"Соедини цветы на льду или вызови цветение рядом.","weed":"Закончи цепочку у плюща. Следи за золотой меткой.","drop":"Убирай цветы и горшки под лентами.","blooms":"Сложи 10 силы. Каждый раскрывшийся цветок идёт в зачёт."}
+const TIPS = {"pots":"Три цветения рядом разобьют горшок.","snow":"Растопи сугробы двумя волнами рядом.","crates":"Раскрой цветок у ящика. Цветение снимает два слоя.","leaves":"Вызови цветение у листьев.","buds":"Закончи линию на бутоне того же цвета или вызови цветение рядом.","ice":"Соедини цветы на льду или вызови цветение рядом.","weed":"Соедини цветы под плющом. Следи за золотой меткой.","drop":"Убирай цветы и горшки под лентами.","blooms":"Сложи 10 силы. Каждый раскрывшийся цветок идёт в зачёт."}
 const TOOLS = ["Лапка","Лейка","Клубок","Луч"]
 const TOOL_ICONS = ["paw","can","wool","sunlight","hint"]
 const INFO = ["Убери цветок или повреди преграду.","Выбери центр полива. Цветы вокруг получат +4 силы.","Очисти горизонтальную полосу через выбранную клетку.","Выбери лёд, чтобы растопить его и соседние участки."]
@@ -51,6 +51,8 @@ var toast_node
 var age = 0.0
 var initialized = false
 var no_save = false
+var playback = 0
+const Replay = preload("res://systems/move_replay.gd")
 var last_tip = ""
 var saving_ok = true
 
@@ -87,7 +89,10 @@ func _notification(what):
 
 func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_F10 and OS.is_debug_build() and not locked:
+		if event.keycode==KEY_SPACE and locked and profile.sandbox and is_instance_valid(board):
+			board.next_wave()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F10 and OS.is_debug_build() and not locked:
 			get_viewport().set_input_as_handled()
 			if is_instance_valid(popup) and popup.kind == "developer":
 				dismiss()
@@ -568,10 +573,10 @@ func tip(g):
 		return "Три удара рядом с розой дадут два супербутона!"
 	if not g.turn and g.get("spawned",0):
 		return "Коснись радужного бутона, чтобы ударить крестом."
-	if g.id==2 and g.turn:
+	if g.id==2 and g.turn and game.enabled("long_chain") and game.enabled("rainbow"):
 		return "За 7, 10 и 14 звеньев получишь 1, 2 и 3 радужных бутона."
 	if g.next_weed>=0:
-		return "Плющ займёт метку. Закончи цепочку у плюща!"
+		return "Плющ займёт метку. Собери цветок под плющом!"
 	if not game.main_left(g) and game.points_left(g):
 		return "Цель собрана! Набери ещё %d очков." % game.points_left(g)
 	match g.id:
@@ -581,6 +586,8 @@ func tip(g):
 	return TIPS.get(game.spec(g).mode,"Сила суммируется в конце цепочки. От 10 — цветение, от 37 — мегацветение.")
 
 func charge_caption(value):
+	if not game.enabled("cat"):
+		return "Рыжик"
 	if value>game.PURR_COST:
 		return "Мур ×%d +%d" % [int(value/game.PURR_COST),value%game.PURR_COST]
 	return "Мур %d/6" % value
@@ -606,6 +613,9 @@ func play():
 	screen.add_child(board)
 	hud.move_to_front()
 	board.setup(game,g)
+	board.diagnostics = OS.is_debug_build() and profile.sandbox
+	board.playback = playback if board.diagnostics else 0
+	profile.capture_moves = board.diagnostics
 	board.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	board.assisted = p.settings.get("auto_hint",true)
 	board.marks = p.settings.get("marks",false)
@@ -633,8 +643,8 @@ func play():
 	react("sad" if g.moves<3 else "watch")
 	panel(strip,206,16,590,34,"062d2f","427068",16)
 	bar = paint(strip,214,24,0,18,"ffda56")
-	for n in [game.BLOOM,game.SUPER]:
-		picture(strip,"spark",180+570.0*n/game.SUPER,1,63,63)
+	for n in [game.balance(g).bloom,game.balance(g).mega]:
+		picture(strip,"spark",180+570.0*n/game.balance(g).mega,1,63,63)
 	power_label = label(strip,"Сила",818,3,179,55,36,GOLD)
 	note = label(strip,tip(g),186,51,826,115,39,CREAM,BODY,1,true)
 	tools()
@@ -717,7 +727,7 @@ func tools():
 	clear_node(toolbar)
 	toolbar = layer(screen,0,h-180,1080,180)
 	for i in 5:
-		var enabled = i == 4 or profile.available(i)
+		var enabled = i == 4 or (game.enabled("tools") and profile.available(i))
 		var selected = i < 4 and board.tool == game.TOOLS[i]
 		var key = TOOL_ICONS[i]
 		var b = button(toolbar,"",16+211*i,0,200,153,select_tool.bind(i),"gold" if selected else "navy")
@@ -735,6 +745,8 @@ func select_tool(i):
 		return
 	if i == 4:
 		board.hint()
+	elif not game.enabled("tools"):
+		toast("Чистая игра без усилителей")
 	elif not profile.available(i) or not p.stock[i]:
 		dialog("tool",i)
 	else:
@@ -747,20 +759,20 @@ func line_change(path,guide):
 		return
 	var g = p.round
 	var force = game.power(g,path)
-	bar.size.x = minf(570,570.0*force/game.SUPER)
+	bar.size.x = minf(570,570.0*force/game.balance(g).mega)
 	power_label.text = "Сила "+str(force) if path else "Сила"
-	react("happy" if force>=game.SUPER else ("wink" if force>=game.BLOOM else ("sad" if g.moves<3 else "watch")))
+	react("happy" if force>=game.balance(g).mega else ("wink" if force>=game.balance(g).bloom else ("sad" if g.moves<3 else "watch")))
 	if guide:
 		tools()
 	if not path:
 		note.text = INFO[game.TOOLS.find(board.tool)] if board.tool else tip(g)
 		return
 	if guide and board.lesson and path.size()>1:
-		note.text = {1:"Веди за лапкой по красным цветам",2:"Сложи 10 силы для цветения в конце цепочки",4:"Закончи линию на бутоне с числом",6:"Разбей лёд на пути цепочки",7:"Веди к горшку, чтобы расколоть его",11:"Две волны растопят сугроб",28:"Закончи цепочку у плюща",13:"Освободи путь лентам вниз",15:"Соедини подсолнухи для мегацветения"}.get(g.id,"Веди за лапкой")
+		note.text = {1:"Веди за лапкой по красным цветам",2:"Сложи 10 силы для цветения в конце цепочки",4:"Закончи линию на бутоне с числом",6:"Разбей лёд на пути цепочки",7:"Раскрой цветок около горшка",11:"Две волны растопят сугроб",28:"Соедини цветы под плющом",13:"Освободи путь лентам вниз",15:"Соедини подсолнухи для мегацветения"}.get(g.id,"Веди за лапкой")
 		return
-	var r = game.turn(g,path)
+	var r = game.turn(g,path,"",false)
 	if not r:
-		note.text = "Добавь ещё один цветок или вернись к радужному" if path.size()==2 and game.star_at(g,path[0]) else "Ещё %d до цепочки" % (3-path.size())
+		note.text = "Добавь ещё один цветок или вернись к радужному" if path.size()==2 and game.star_at(g,path[0]) else "Ещё %d до цепочки" % (game.balance(g).min_chain-path.size())
 		return
 	var effect = "Цветение" if r.blooms else "Рост до %d" % force
 	if path[-1] in g.block:
@@ -771,8 +783,8 @@ func line_change(path,guide):
 		effect = "Удар крестом"
 	if guide:
 		effect = "Нажми на радужный бутон" if path.size()==1 else "Веди от лапки к звезде"
-	if r.depth>1:
-		effect = "Каскад ×%d" % r.depth
+	if r.depth>1 and not guide:
+		effect += " ×%d" % r.depth
 	var progress = game.main_left(g)-game.main_left(r.g)
 	var delta = "Останется %d" % game.main_left(r.g) if progress>0 else "Цель пока без изменений"
 	if r.new_stars:
@@ -801,13 +813,13 @@ func commit(path):
 	board.animate(r,path[-1])
 	draw_hud(r.g,r.g.score-r.points)
 	react("happy" if r.win or r.mega else ("wink" if r.waves.size()>1 else "watch"))
-	note.text = ("Победа! Пчёлы раскрывают цветы  ·  %d" % r.g.moves if r.g.moves else "Заказ выполнен!") if r.win else mission(r.g)
+	note.text = ("Победа! Пчёлы раскрывают цветы  ·  %d" % r.g.moves if r.g.moves and game.enabled("bees") else "Заказ выполнен!") if r.win else mission(r.g)
 	bar.size.x = 0
 	power_label.text = "Сила"
 	var combo = r.win or (r.g.moves>0 and (r.mega or r.blooms>=4))
 	if r.depth>1 and not r.win:
 		note.text = "Каскад ×%d   ·   +%d за цветение" % [r.depth,r.bloom_points]
-	if combo:
+	if combo and not (board.diagnostics and playback>=2):
 		var praise = "Победа!" if r.win else ("Мегацветение!" if r.mega else "Каскад ×%d" % r.depth if r.depth>1 else "Цветопад!")
 		var shout = label(screen,praise,20,h*0.37,1040,218,156,Color("fff8bd"),HAND,23)
 		shout.pivot_offset = shout.size*0.5
@@ -816,7 +828,7 @@ func commit(path):
 		pop.tween_property(shout,"scale",Vector2.ONE,0.33).from(Vector2.ONE*0.58).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		pop.tween_property(shout,"modulate:a",0.0,0.33).set_delay(0.26)
 		pop.tween_callback(shout.queue_free)
-	if r.points:
+	if r.points and not (board.diagnostics and playback>=2):
 		var fly = label(screen,"+"+str(r.points),-40,h*0.47,1020,154,115 if combo else 89,GOLD,BODY,18)
 		fly.pivot_offset = fly.size/2
 		var tw = fly.create_tween().set_parallel()
@@ -873,6 +885,27 @@ func leave_test():
 		original = null
 		show_fps = false
 		boot()
+
+func save_move():
+	if OS.is_debug_build() and profile.sandbox:
+		toast("Сохранено в gameplay_move.json" if Replay.save(profile.last_report) else "Сначала сделай ход в тесте")
+
+func replay_move():
+	if not OS.is_debug_build() or not profile.sandbox:
+		return
+	var check = Replay.replay()
+	if not check:
+		toast("Нет файла или расчёт разошёлся")
+		return
+	profile.game = check.game
+	p.round = check.before
+	p.result = null
+	play()
+	board.tool = check.tool
+	if board.tool:
+		var idx = game.TOOLS.find(board.tool)
+		p.stock[idx] = maxi(1,p.stock[idx])
+	commit(check.path)
 
 func test_level(id,origin = -1):
 	if not profile.sandbox:

@@ -50,6 +50,8 @@ static func replay(file=FILE):
 	for key in ["level","profile","modifiers","balance","before","path","tool","after"]:
 		if key not in data:
 			return {}
+	if data.before.has("luck"):
+		data.before.luck = float(data.before.luck)
 	var game = load("res://systems/game.gd").new()
 	if not data.level is int or data.level<1 or data.level>game.LEVELS.size() or data.before.get("id")!=data.level:
 		return {}
@@ -60,6 +62,6 @@ static func replay(file=FILE):
 	if not r:
 		return {}
 	var computed = report(game,data.before,data.path,data.tool,r)
-	if restore(computed)!=data:
+	if restore(computed)!=restore(data):
 		return {}
 	return {"game":game,"before":data.before,"path":data.path,"tool":data.tool,"result":r}

@@ -38,6 +38,7 @@ func run():
 	await capture("namefield")
 	input.release_focus()
 	app.profile.test_profile()
+	app.game.profile_name = "FULL"
 	app.home()
 	await capture("home")
 	app.p.meals = 60
