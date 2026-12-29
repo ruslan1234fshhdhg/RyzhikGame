@@ -631,37 +631,61 @@ func ensure(g):
 	return make_triple(g)
 
 func make_triple(g):
-	var best = []
-	var rank = -1
-	var mode = spec(g).mode
-	for i in geo(g).ids:
-		if not color(g,i):
-			continue
-		var pair = []
-		for j in geo(g).near[i]:
-			if color(g,j):
-				pair.append(j)
-		if pair.size()<2:
-			continue
-		if classic:
-			best = [i,pair[0],pair[1]]
+	var layout = geo(g)
+	if classic:
+		for i in layout.ids:
+			if color(g,i):
+				var pair = layout.near[i].filter(func(j): return color(g,j)!="")
+				if pair.size()>=2:
+					for j in pair.slice(0,2):
+						g.tiles[j].c = color(g,i)
+					return true
+		return false
+	# Сначала перестановка целых цветов. Не расходуем поток пополнения.
+	var fixed = spec(g).get("fixed",{}) if g.turn==0 else {}
+	var available = []
+	for i in layout.ids:
+		if color(g,i) and selectable(g,i) and not i in fixed:
+			available.append(i)
+	var paths = []
+	for i in available:
+		free_route(g,available,[i],balance(g).min_chain,paths)
+		if paths:
 			break
-		var value = 12*int(color(g,i)==mode)+12*int(near_obstacle(g,i))
-		for a in range(pair.size()-1):
-			for b in range(a+1,pair.size()):
-				var j = pair[a]
-				var k = pair[b]
-				var merit = value + 8*int(near_obstacle(g,j) or near_obstacle(g,k))
-				merit += int(color(g,j)==color(g,i))+int(color(g,k)==color(g,i))
-				if merit>rank:
-					best = [i,j,k]
-					rank = merit
-	if best:
-		for j in best.slice(1):
-			g.tiles[j].c = g.tiles[best[0]].c
-		return true
-	push_error("Нет связной тройки на поле %d" % g.id)
-	return false
+	if not paths:
+		return false
+	var path = paths[0]
+	var best = []
+	for c in balance(g).palette:
+		var matching = available.filter(func(i): return color(g,i)==c)
+		if matching.size()>best.size():
+			best = matching
+	if not best:
+		return false
+	var c = color(g,best[0])
+	var swaps = best.filter(func(i): return not i in path)
+	for i in path:
+		if i in best:
+			continue
+		if swaps:
+			var j = swaps.pop_front()
+			var temp = g.tiles[i]
+			g.tiles[i] = g.tiles[j]
+			g.tiles[j] = temp
+		else:
+			# Маленькое поле без достаточного числа цветов одного вида.
+			g.tiles[i].c = c
+	return true
+
+func free_route(g,available,path,minimum,out):
+	if path.size()==minimum:
+		out.append(path)
+		return
+	for j in geo(g).near[path[-1]]:
+		if j in available and not j in path:
+			free_route(g,available,path+[j],minimum,out)
+			if out:
+				return
 
 func reference_hint(g):
 	var best = []
@@ -803,19 +827,19 @@ func pour(g, run, bottom, falling, empty):
 		src.pop_back()
 		items.pop_back()
 		g.delivered += 1
-		g.score += 800
+		g.score += 800 if classic else balance(g).delivery
 	var add = run.size() - src.size()
 	for k in run.size():
 		var i = run[k]
 		if k<add:
-			g.tiles[i] = {}
+			g.tiles.erase(i)
 			empty.append(i)
 		else:
 			g.tiles[i] = items[k-add]
 		if k < add or i != src[k-add]:
 			falling[i] = add if k < add else i - src[k-add]
 
-func settle(g,anchor = -1,before = null,tool = ""):
+func gravity(g,anchor = -1):
 	var falling = {}
 	var empty = []
 	for col in geo(g).cols:
@@ -824,22 +848,29 @@ func settle(g,anchor = -1,before = null,tool = ""):
 			if run and i != run[-1]+1:
 				pour(g,run,col[-1],falling,empty)
 				run = []
-			if i == anchor or i in g.block:
+			if i == anchor or i in g.block or (not classic and i in g.ice and not balance(g).ice_mobile and i in g.tiles):
 				pour(g,run,col[-1],falling,empty)
 				run = []
 			else:
 				run.append(i)
 		pour(g,run,col[-1],falling,empty)
-	# Считаем долю на осевшем поле, до генерации первого нового цветка.
-	var help_color = pity_color(g,before,tool) if before else ""
-	for i in empty:
+	return {"falling":falling,"empty":empty,"spawned":{}}
+
+func refill(g,phase,help_color=""):
+	for i in phase.empty:
 		g.tiles[i] = flower(g,help_color)
+		phase.spawned[i] = g.tiles[i].duplicate()
 		if help_color and color(g,i)==help_color and useful_triple(g,help_color):
 			help_color = ""
 			g.pity = ""
 			g.dry_turns = 0
-	return falling
 
+func settle(g,anchor=-1):
+	var phase = gravity(g,anchor)
+	refill(g,phase)
+	return phase.falling
+
+# Только исторический эталон tests/simulate.gd.
 func hit(g, i, damage, pending):
 	if i in g.ice:
 		g.ice[i] -= damage
@@ -860,6 +891,15 @@ func hit(g, i, damage, pending):
 				pending[i] = true
 
 func radius_cells(g,tip,force):
+	if not classic:
+		var area = {}
+		if force>=balance(g).bloom:
+			for i in geo(g).near[tip]:
+				area[i] = true
+		if force>=balance(g).mega:
+			for i in geo(g).outer[tip]:
+				area[i] = true
+		return area
 	var cells = {}
 	var near = geo(g).near
 	if force >= 10:
@@ -871,7 +911,7 @@ func radius_cells(g,tip,force):
 					cells[j] = true
 	return cells
 
-func turn(before, path, tool = ""):
+func turn(before, path, tool = "", detailed=true):
 	if before.moves <= 0 or not left(before) or not path is Array or not path:
 		return null
 	var tip = path[-1]
@@ -888,7 +928,7 @@ func turn(before, path, tool = ""):
 	elif not (not classic and path.size()==1 and selectable(before,tip) and star_at(before,tip)) and not valid(before,path):
 		return null
 	if not classic:
-		return BloomMove.new().resolve(self,before,path,tool)
+		return BloomMove.new().resolve(self,before,path,tool,detailed)
 	var g = before.duplicate(true)
 	var force = 0 if tool else power(g,path)
 	var mega = force >= 15
@@ -1075,7 +1115,7 @@ func hint(g, return_move = false):
 	var best_result
 	var highest = -INF
 	for path in check:
-		var r = turn(g,path)
+		var r = turn(g,path,"",return_move)
 		if not r:
 			continue
 		if r.win:
