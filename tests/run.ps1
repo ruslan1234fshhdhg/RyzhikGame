@@ -1,4 +1,4 @@
-param([string]$Godot = "C:\Godot\Godot_v4.8-stable_win64_console.exe", [switch]$Graphics, [switch]$Compare)
+param([string]$Godot = "C:\Godot\Godot_v4.8-stable_win64_console.exe", [switch]$Graphics, [switch]$Compare, [switch]$LegacyTargets, [int]$SimulationCount=3, [switch]$Paired)
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 function Invoke-RyzhikTest {
@@ -16,7 +16,12 @@ try {
     Invoke-RyzhikTest 'import' @('--headless','--import') ''
     Invoke-RyzhikTest 'rules' @('--headless','--quit-after','4','--script','tests/rules.gd') 'PASS rules'
     Invoke-RyzhikTest 'openings' @('--headless','--quit-after','4','--script','tests/openings.gd') 'PASS openings 4000'
-    Invoke-RyzhikTest 'verify_stars' @('--headless','--quit-after','4','--script','tests/verify_stars.gd') 'PASS 100 three-star replays'
+    Invoke-RyzhikTest 'core_v2' @('--headless','--quit-after','4','--script','tests/core_v2.gd') 'PASS core v2 checks'
+    Invoke-RyzhikTest 'replay' @('--headless','--quit-after','4','--script','tests/replay.gd','--','res://builds/check-move.json') 'PASS replay'
+    Invoke-RyzhikTest 'debug_v2' @('--headless','--fixed-fps','30','--quit-after','1500','--script','tests/debug_v2.gd') 'PASS sandbox playback'
+    if ($LegacyTargets) {
+        Invoke-RyzhikTest 'verify_stars' @('--headless','--quit-after','4','--script','tests/verify_stars.gd') 'PASS 100 three-star replays'
+    }
     $simulation = @('--headless','--quit-after','4','--script','tests/simulate.gd')
     if ($Compare) {$simulation += @('--','--trace')}
     Invoke-RyzhikTest 'simulation' $simulation 'PASS 2000 games'
@@ -24,56 +29,60 @@ try {
         node tests/compare.cjs
         if ($LASTEXITCODE) {throw 'Failed: compare.cjs'}
     }
-    $jobs = foreach ($first in 1,26,51,76) {
-        $last = $first + 24
-        Start-Process -FilePath $Godot -WindowStyle Hidden -PassThru -WorkingDirectory $PWD -ArgumentList "--headless --quit-after 4 --script tests/campaign.gd -- 100 $first $last" -RedirectStandardOutput "builds/play$first.log" -RedirectStandardError "builds/play$first.err"
-    }
-    foreach ($job in $jobs) { $job.WaitForExit() }
-    foreach ($first in 1,26,51,76) {
-        if ((Select-String "ERROR|Assertion" "builds/play$first.err") -or
-            -not (Select-String 'PASS campaign 2500 games' "builds/play$first.log")) {
-            throw "Failed: campaign $first"
+    # V2 tests each strategy on the same starts. Old difficulty bands are a separate historical check.
+    & "$PSScriptRoot/strategies.ps1" -Godot $Godot -Count $SimulationCount -Paired:$Paired
+    if ($LegacyTargets) {
+        $jobs = foreach ($first in 1,26,51,76) {
+            $last = $first + 24
+            Start-Process -FilePath $Godot -WindowStyle Hidden -PassThru -WorkingDirectory $PWD -ArgumentList "--headless --quit-after 4 --script tests/campaign.gd -- 100 $first $last" -RedirectStandardOutput "builds/play$first.log" -RedirectStandardError "builds/play$first.err"
         }
-        Get-Content "builds/play$first.log" -Tail 1
-    }
-    # Results per difficulty, 100 independent first attempts per level.
-    $counts = @(0,0,0)
-    $wins = @(0,0,0)
-    $low = @(85,48,15)
-    $high = @(95,55,20)
-    $expected = @(70,20,10)
-    $seen = @{}
-    foreach ($first in 1,26,51,76) {
-        foreach ($row in Get-Content "builds/play$first.log") {
-            if ($row -notmatch '^L ') {continue}
-            $fields = $row -split '\s+'
-            $id = [int]$fields[1]
-            $tier = [int]$fields[10]
-            if ($fields.Count -ne 11 -or $id -lt 1 -or $id -gt 100 -or $seen.ContainsKey($id) -or $tier -notin 0,1,2) {throw "Invalid balance log: $row"}
-            $seen[$id] = $true
-            $counts[$tier]++
-            $wins[$tier] += [int]$fields[2]
+        foreach ($job in $jobs) { $job.WaitForExit() }
+        foreach ($first in 1,26,51,76) {
+            if ((Select-String "ERROR|Assertion" "builds/play$first.err") -or
+                -not (Select-String 'PASS campaign 2500 games' "builds/play$first.log")) {
+                throw "Failed: campaign $first"
+            }
+            Get-Content "builds/play$first.log" -Tail 1
         }
-    }
-    foreach ($tier in 0..2) {
-        if ($counts[$tier] -ne $expected[$tier] -or $wins[$tier] -lt ($low[$tier]*$counts[$tier]) -or $wins[$tier] -gt ($high[$tier]*$counts[$tier])) {
-            throw "Check difficulty $tier - $($wins[$tier]) wins in $($counts[$tier]) levels"
+        # Results per difficulty, 100 independent first attempts per level.
+        $counts = @(0,0,0)
+        $wins = @(0,0,0)
+        $low = @(85,48,15)
+        $high = @(95,55,20)
+        $expected = @(70,20,10)
+        $seen = @{}
+        foreach ($first in 1,26,51,76) {
+            foreach ($row in Get-Content "builds/play$first.log") {
+                if ($row -notmatch '^L ') {continue}
+                $fields = $row -split '\s+'
+                $id = [int]$fields[1]
+                $tier = [int]$fields[10]
+                if ($fields.Count -ne 11 -or $id -lt 1 -or $id -gt 100 -or $seen.ContainsKey($id) -or $tier -notin 0,1,2) {throw "Invalid balance log: $row"}
+                $seen[$id] = $true
+                $counts[$tier]++
+                $wins[$tier] += [int]$fields[2]
+            }
         }
-    }
-    $total = ($wins | Measure-Object -Sum).Sum
-    if ($total -lt 7000 -or $total -gt 8500) {throw "Check total wins: $total"}
-    Write-Output "PASS balance $total/10000, tiers $wins"
-    if ($Compare) {
-        # Replay real profiles in order, preserving streak bonuses and retry help.
-        $journeys = foreach ($first in 101,131,161,191) {
-            Start-Process -FilePath $Godot -WindowStyle Hidden -PassThru -WorkingDirectory $PWD -ArgumentList "--headless --quit-after 4 --script tests/journey.gd -- $first 26 2500" -RedirectStandardOutput "builds/curve$first.log" -RedirectStandardError "builds/curve$first.err"
+        foreach ($tier in 0..2) {
+            if ($counts[$tier] -ne $expected[$tier] -or $wins[$tier] -lt ($low[$tier]*$counts[$tier]) -or $wins[$tier] -gt ($high[$tier]*$counts[$tier])) {
+                throw "Check difficulty $tier - $($wins[$tier]) wins in $($counts[$tier]) levels"
+            }
         }
-        foreach ($job in $journeys) {
-            $job.WaitForExit()
-            if ($job.ExitCode) {throw 'Failed: tests/journey.gd'}
+        $total = ($wins | Measure-Object -Sum).Sum
+        if ($total -lt 7000 -or $total -gt 8500) {throw "Check total wins: $total"}
+        Write-Output "PASS balance $total/10000, tiers $wins"
+        if ($Compare) {
+            # Replay real profiles in order, preserving streak bonuses and retry help.
+            $journeys = foreach ($first in 101,131,161,191) {
+                Start-Process -FilePath $Godot -WindowStyle Hidden -PassThru -WorkingDirectory $PWD -ArgumentList "--headless --quit-after 4 --script tests/journey.gd -- $first 26 2500" -RedirectStandardOutput "builds/curve$first.log" -RedirectStandardError "builds/curve$first.err"
+            }
+            foreach ($job in $journeys) {
+                $job.WaitForExit()
+                if ($job.ExitCode) {throw 'Failed: tests/journey.gd'}
+            }
+            node tests/curve.cjs
+            if ($LASTEXITCODE) {throw 'Failed: tests/curve.cjs'}
         }
-        node tests/curve.cjs
-        if ($LASTEXITCODE) {throw 'Failed: tests/curve.cjs'}
     }
     $scenes = @('--fixed-fps','12','--quit-after','6500','--script','tests/scenes.gd')
     Invoke-RyzhikTest 'scenes' (@('--headless') + $scenes) 'PASS all 100 levels'

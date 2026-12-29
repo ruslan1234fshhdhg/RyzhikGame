@@ -10,7 +10,7 @@ func _initialize():
 	call_deferred("run")
 
 func run():
-	game.use_reference()
+	game = preload("res://tests/mvp_reference.gd").new()
 	var g = game.start(1,111)
 	assert(game.extend(g,[11,21,32],21) == [11,21])
 	assert(not game.turn(g,[11,21]))

@@ -1,6 +1,5 @@
 extends RefCounted
 
-const Catalog = preload("res://levels/catalog.gd")
 var LEVELS = preload("res://levels/campaign.gd").LEVELS
 var classic = false
 const SCORE_VERSION = 9
@@ -33,11 +32,6 @@ const BloomMove = preload("res://systems/bloom_move.gd")
 const OBSTACLES = ["snow","pots","crates","leaves"]
 const TOOLS = ["paw", "water", "line", "sun"]
 var layouts = {}
-
-func use_reference():
-	classic = true
-	LEVELS = Catalog.LEVELS
-	layouts.clear()
 
 func spec(g):
 	return LEVELS[g.id - 1]
@@ -264,7 +258,8 @@ func repair_opening(g):
 		if near_obstacle(g,path[-1]) or (not g.block and not g.ice and not g.weed):
 			keep.append_array(path)
 			break
-	if mode in cfg.palette and cfg.palette.size()>1 and cfg.initial_colors.get(mode,100)>0:
+	var palette = cfg.palette.filter(func(c): return cfg.initial_colors.get(c,100)>0 and c!=mode)
+	if mode in cfg.palette and palette and cfg.initial_colors.get(mode,100)>0:
 		# Сохраняем один путь к преграде и учебную цепочку первого заказа.
 		var count = opening_metrics(g).target
 		for i in layout.ids:
@@ -274,13 +269,12 @@ func repair_opening(g):
 				g.tiles[i].c = mode
 				count += 1
 			elif count>cfg.max_target and color(g,i)==mode:
-				g.tiles[i].c = cfg.palette[(cfg.palette.find(mode)+1)%cfg.palette.size()]
+				g.tiles[i].c = palette[0]
 				count -= 1
 	if not has_opening_mega(g):
 		return
 	# Крайний случай — сплошной массив одного цвета. Раскладываем остальные
 	# виды равномерно, не трогая число целевых цветов и проходимую тройку.
-	var palette = cfg.palette.filter(func(c): return cfg.initial_colors.get(c,100)>0 and c!=mode)
 	if not palette:
 		return
 	var index = 0
@@ -291,7 +285,7 @@ func repair_opening(g):
 			g.tiles[i].c = palette[index%palette.size()]
 			index += 1
 		if not star_at(g,i):
-			g.tiles[i].s = 1
+			g.tiles[i].s = cfg.spawn_min
 
 func prepare(g):
 	g.charge = 0
@@ -372,7 +366,7 @@ func prepare_record(g):
 				break
 	if route.size()<4:
 		return
-	var adjacent = route.pop_back()
+	route.pop_back()
 	var source = -1
 	while route.size()>=balance(g).min_chain:
 		source = record_neighbor(g,route)
@@ -386,14 +380,13 @@ func prepare_record(g):
 		route.pop_back()
 	if source<0:
 		return
-	adjacent = source
 	var c = color(g,route[0])
 	if spec(g).mode in ["t","y","b","p"]:
 		c = spec(g).mode
 	for i in route:
 		g.tiles[i].c = c
 		g.tiles[i].s = maxi(4,g.tiles[i].s)
-	g.tiles[adjacent].s = maxi(ripe(g),g.tiles[adjacent].s)
+	g.tiles[source].s = maxi(ripe(g),g.tiles[source].s)
 	g.record_path = route
 
 # Учитываем первичное падение при выборе подготовленного соседа.
@@ -670,7 +663,10 @@ func make_triple(g):
 					return true
 		return false
 	# Сначала перестановка целых цветов. Не расходуем поток пополнения.
-	var fixed = spec(g).get("fixed",{}) if g.turn==0 else {}
+	var fixed = spec(g).get("fixed",{}).duplicate() if g.turn==0 else {}
+	if g.turn==0 and g.id==1:
+		for cell in [11,21,32,41,51,42]:
+			fixed[cell] = true
 	var available = []
 	for i in layout.ids:
 		if color(g,i) and selectable(g,i) and not i in fixed:
@@ -714,44 +710,6 @@ func free_route(g,available,path,minimum,out):
 			free_route(g,available,path+[j],minimum,out)
 			if out:
 				return
-
-func reference_hint(g):
-	var best = []
-	var maximum = 0
-	var layout = geo(g)
-	var weights = {}
-	for i in layout.ids:
-		var w = 0
-		for j in [i] + layout.near[i]:
-			if j in g.ice or j in g.weed or j in g.block or g.tiles[j].has("parcel"):
-				w += 2
-		weights[i] = w
-	for path in options(g):
-		var c = g.tiles[path[0]].c
-		while path.size() < 9 and path[-1] in g.tiles:
-			var pick = -1
-			var value = 0
-			for i in layout.near[path[-1]]:
-				if i in path or target_color(g,i) != c:
-					continue
-				var strength = 10 if i in g.block else g.tiles[i].s
-				if strength > value:
-					pick = i
-					value = strength
-			if pick < 0:
-				break
-			path.append(pick)
-		var points = power(g,path) + path.size()
-		if path[-1] in g.block:
-			points += 22
-		if spec(g).mode == c:
-			points += 15
-		for i in path:
-			points += weights[i]
-		if points > maximum:
-			best = path
-			maximum = points
-	return best
 
 func goal_progress(before,g):
 	if main_left(g)<main_left(before):
@@ -898,46 +856,15 @@ func settle(g,anchor=-1):
 	refill(g,phase)
 	return phase.falling
 
-# Только исторический эталон tests/simulate.gd.
-func hit(g, i, damage, pending):
-	if i in g.ice:
-		g.ice[i] -= damage
-		if g.ice[i] <= 0:
-			g.ice.erase(i)
-			g.score += 150
-	if g.weed.erase(i):
-		g.score += 150
-	if i in g.block:
-		var b = g.block[i]
-		if not classic and not b.has("c"):
-			damage = 1 if b.kind in ["pots","snow"] else mini(2,damage)
-		b.hp -= damage
-		if b.hp <= 0:
-			g.block.erase(i)
-			g.score += 700 if b.has("c") else 200
-			if b.has("c"):
-				pending[i] = true
-
 func radius_cells(g,tip,force):
-	if not classic:
-		var area = {}
-		if force>=balance(g).bloom:
-			for i in geo(g).near[tip]:
-				area[i] = true
-		if force>=balance(g).mega:
-			for i in geo(g).outer[tip]:
-				area[i] = true
-		return area
-	var cells = {}
-	var near = geo(g).near
-	if force >= 10:
-		for i in near[tip]:
-			cells[i] = true
-		if force >= 15:
-			for i in near[tip]:
-				for j in near[i]:
-					cells[j] = true
-	return cells
+	var area = {}
+	if force>=balance(g).bloom:
+		for i in geo(g).near[tip]:
+			area[i] = true
+	if force>=balance(g).mega:
+		for i in geo(g).outer[tip]:
+			area[i] = true
+	return area
 
 func turn(before, path, tool = "", detailed=true):
 	if before.moves <= 0 or not left(before) or not path is Array or not path:
@@ -945,7 +872,7 @@ func turn(before, path, tool = "", detailed=true):
 	var tip = path[-1]
 	var layout = geo(before)
 	if tool:
-		if not classic and not enabled("tools"):
+		if not enabled("tools"):
 			return null
 		if not tool in TOOLS or path.size() != 1 or not tip in layout.ids:
 			return null
@@ -953,111 +880,12 @@ func turn(before, path, tool = "", detailed=true):
 			return null
 		if tool == "sun" and not tip in before.ice:
 			return null
-	elif not (not classic and path.size()==1 and selectable(before,tip) and star_at(before,tip)) and not valid(before,path):
+	elif not (path.size()==1 and selectable(before,tip) and star_at(before,tip)) and not valid(before,path):
 		return null
-	if not classic:
-		return BloomMove.new().resolve(self,before,path,tool,detailed)
-	var g = before.duplicate(true)
-	var force = 0 if tool else power(g,path)
-	var mega = force >= 15
-	var affected = {}
-	var removed = {}
-	var waves = []
-	var pending = {}
-	var front = {}
-	var near = layout.near
-	if not tool:
-		g.moves -= 1
-		g.turn += 1
-	if mega:
-		g.mega += 1
-	g.log.append([tool] + path)
-	match tool:
-		"":
-			for i in path:
-				if color(g,i):
-					front[i] = true
-			if g.block.get(tip,{}).has("c"):
-				hit(g,tip,force,pending)
-				affected[tip] = true
-			front.merge(radius_cells(g,tip,force))
-		"line":
-			for j in layout.ids:
-				if absf(layout.pos[j].y - layout.pos[tip].y) < 31:
-					front[j] = true
-		"paw": front[tip] = true
-		"water","sun":
-			for j in [tip] + near[tip]:
-				if tool == "sun":
-					hit(g,j,2,pending)
-				elif color(g,j):
-					g.tiles[j].s += 2
-					if g.tiles[j].s > 5:
-						front[j] = true
-				affected[j] = true
-	var depth = 0
-	while front or pending:
-		front.merge(pending)
-		pending = {}
-		var grow = {}
-		var damage = {}
-		var burst = []
-		for i in front:
-			var item = g.tiles.get(i,{})
-			if i in removed or item.has("parcel"):
-				continue
-			affected[i] = true
-			if i in g.block:
-				if i != tip or tool:
-					hit(g,i,6 if tool == "paw" or mega else 3,pending)
-				continue
-			removed[i] = true
-			burst.append(i)
-			if item:
-				g[item.c] += 1
-				g.tiles.erase(i)
-				g.score += 100 * (depth + 1) + 30 * item.s
-			hit(g,i,2,pending)
-			for j in near[i]:
-				grow[j] = grow.get(j,0) + 1
-				var same = item and g.block.get(j,{}).get("c") == item.c
-				damage[j] = damage.get(j,0) + (3 if same else 1)
-		for j in layout.ids:
-			if not j in grow or j in front or j in removed:
-				continue
-			if j in g.ice or j in g.weed or j in g.block:
-				hit(g,j,damage[j],pending)
-				affected[j] = true
-			if color(g,j):
-				g.tiles[j].s += mini(3,grow[j])
-				if g.tiles[j].s > 5:
-					pending[j] = true
-		if burst:
-			waves.append(burst)
-		front = pending
-		pending = {}
-		depth += 1
-	if not tool and g.weed and g.weed.size() == before.weed.size():
-		var candidates = []
-		var weeds = g.weed.keys()
-		weeds.sort()
-		for i in weeds:
-			for j in near[i]:
-				if color(g,j) and not j in g.weed:
-					candidates.append(j)
-		if candidates:
-			g.weed[candidates[roll(g,candidates.size())]] = 1
-	g.score += force * 25
-	var falling = settle(g)
-	var win = left(g) == 0
-	var shuffled = not win and ensure(g)
-	return {"g":g,"force":force, "mega":mega, "win":win, "waves":waves,
-		"affected":affected.keys(), "falling":falling, "shuffled":shuffled, "points":g.score-before.score}
+	return BloomMove.new().resolve(self,before,path,tool,detailed)
 
 # Подсказка учитывает конец пути и проверяет результат нескольких разных ходов.
 func hint(g, return_move = false):
-	if classic:
-		return reference_hint(g)
 	var mode = spec(g).mode
 	var layout = geo(g)
 	var impact = {}

@@ -94,7 +94,7 @@ func hint(_full = true, for_score = false):
 		if not game.valid(g,path):
 			lesson = false
 	if not lesson:
-		if not g.turn and g.has("record_path") and not for_score:
+		if game.enabled("record") and not g.turn and g.has("record_path") and not for_score:
 			path = g.record_path.duplicate()
 		else:
 			path = game.score_hint(g) if for_score else game.hint(g)

@@ -13,7 +13,7 @@ var charge_label
 var charge_fill
 const GOALS = {"pots":"Разбей горшки","snow":"Растопи сугробы","crates":"Разбери ящики","leaves":"Собери листья","t":"Собери тюльпаны","p":"Собери сакуру","y":"Собери подсолнухи","b":"Собери васильки","score":"Набери очки","buds":"Раскрой большие бутоны","ice":"Растопи лёд","weed":"Убери плющ","drop":"Опусти ленты вниз","blooms":"Раскрой цветы"}
 const SYMBOLS = {"ice":"ice","score":"medal","pots":"vase","buds":"p","weed":"ivy","drop":"ribbon","blooms":"sunlight"}
-const TIPS = {"pots":"Три цветения рядом разобьют горшок.","snow":"Растопи сугробы двумя волнами рядом.","crates":"Раскрой цветок у ящика. Цветение снимает два слоя.","leaves":"Вызови цветение у листьев.","buds":"Закончи линию на бутоне того же цвета или вызови цветение рядом.","ice":"Соедини цветы на льду или вызови цветение рядом.","weed":"Соедини цветы под плющом. Следи за золотой меткой.","drop":"Убирай цветы и горшки под лентами.","blooms":"Сложи 10 силы. Каждый раскрывшийся цветок идёт в зачёт."}
+const TIPS = {"pots":"Трижды закончи цепочку у горшка.","snow":"Дважды закончи цепочку у сугроба или вызови цветение рядом.","crates":"Закончи цепочку у ящика. Цветение снимает два слоя.","leaves":"Закончи цепочку около листьев.","buds":"Закончи линию на бутоне того же цвета или вызови цветение рядом.","ice":"Соедини цветы на льду или вызови цветение рядом.","weed":"Закончи цепочку у плюща. Следи за золотой меткой.","drop":"Убирай цветы и горшки под лентами.","blooms":"Сложи 10 силы. Каждый раскрывшийся цветок идёт в зачёт."}
 const TOOLS = ["Лапка","Лейка","Клубок","Луч"]
 const TOOL_ICONS = ["paw","can","wool","sunlight","hint"]
 const INFO = ["Убери цветок или повреди преграду.","Выбери центр полива. Цветы вокруг получат +4 силы.","Очисти горизонтальную полосу через выбранную клетку.","Выбери лёд, чтобы растопить его и соседние участки."]
@@ -61,6 +61,7 @@ func _ready():
 	add_child(audio)
 	if not no_save:
 		storage.restore(profile)
+	profile.capture_moves = OS.is_debug_build()
 	profile.tick()
 	audio.enabled = p.settings.audio
 	initialized = true
@@ -563,15 +564,15 @@ func retry(id):
 	begin(id,origin)
 
 func tip(g):
-	if g.extra and g.moves:
+	if g.extra and g.moves and game.enabled("adaptive"):
 		return "Продолжение с помощью Рыжика. Новые цветы помогут собрать цепочку."
-	if not g.turn and g.has("record_path"):
+	if not g.turn and game.enabled("record") and g.has("record_path"):
 		return "Попробуй побить рекорд! Рыжик подготовил цепочку рядом со зрелым цветком."
-	if not g.turn and g.get("retry_moves",0):
+	if not g.turn and game.enabled("retry") and g.get("retry_moves",0):
 		return "Рыжик усилил цепочку и дал ещё %d хода!" % g.retry_moves
-	if g.get("rose",-1)>=0 and not g.turn:
+	if game.enabled("rose") and g.get("rose",-1)>=0 and not g.turn:
 		return "Три удара рядом с розой дадут два супербутона!"
-	if not g.turn and g.get("spawned",0):
+	if game.enabled("rainbow") and not g.turn and g.get("spawned",0):
 		return "Коснись радужного бутона, чтобы ударить крестом."
 	if g.id==2 and g.turn and game.enabled("long_chain") and game.enabled("rainbow"):
 		return "За 7, 10 и 14 звеньев получишь 1, 2 и 3 радужных бутона."
@@ -615,7 +616,7 @@ func play():
 	board.setup(game,g)
 	board.diagnostics = OS.is_debug_build() and profile.sandbox
 	board.playback = playback if board.diagnostics else 0
-	profile.capture_moves = board.diagnostics
+	profile.capture_moves = OS.is_debug_build()
 	board.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	board.assisted = p.settings.get("auto_hint",true)
 	board.marks = p.settings.get("marks",false)
@@ -694,7 +695,7 @@ func draw_hud(g,previous = -1):
 	hud = panel(screen,29,150,1022,183,"743d2b","ffc57a",56,10,"41241a")
 	var moves = panel(hud,15,12,198,157,"106e81","9cddd4",43)
 	label(moves,"Ходы",6,5,186,55,40,CREAM)
-	moves_label = label(moves,"∞" if profile.infinite_moves else g.moves,6,48,186,100,78,CREAM if g.moves>=4 else Color("ffbc8f"))
+	moves_label = label(moves,"∞" if profile.infinite_moves and game.enabled("moves") else g.moves,6,48,186,100,78,CREAM if g.moves>=4 else Color("ffbc8f"))
 	score_label = label(hud,g.score,235,0,476,98,79,GOLD,BODY,6)
 	var spec = game.spec(g)
 	var ts = spec.thresholds
@@ -768,7 +769,7 @@ func line_change(path,guide):
 		note.text = INFO[game.TOOLS.find(board.tool)] if board.tool else tip(g)
 		return
 	if guide and board.lesson and path.size()>1:
-		note.text = {1:"Веди за лапкой по красным цветам",2:"Сложи 10 силы для цветения в конце цепочки",4:"Закончи линию на бутоне с числом",6:"Разбей лёд на пути цепочки",7:"Раскрой цветок около горшка",11:"Две волны растопят сугроб",28:"Соедини цветы под плющом",13:"Освободи путь лентам вниз",15:"Соедини подсолнухи для мегацветения"}.get(g.id,"Веди за лапкой")
+		note.text = {1:"Веди за лапкой по красным цветам",2:"Сложи 10 силы для цветения в конце цепочки",4:"Закончи линию на бутоне с числом",6:"Разбей лёд на пути цепочки",7:"Раскрой цветок около горшка",11:"Два попадания растопят сугроб",28:"Соедини цветы под плющом",13:"Освободи путь лентам вниз",15:"Соедини подсолнухи для мегацветения"}.get(g.id,"Веди за лапкой")
 		return
 	var r = game.turn(g,path,"",false)
 	if not r:
@@ -811,7 +812,7 @@ func commit(path):
 	if r.cat_hits:
 		audio.effect(true)
 	board.animate(r,path[-1])
-	draw_hud(r.g,r.g.score-r.points)
+	draw_hud(r.g,-1 if board.diagnostics and playback>=2 else r.g.score-r.points)
 	react("happy" if r.win or r.mega else ("wink" if r.waves.size()>1 else "watch"))
 	note.text = ("Победа! Пчёлы раскрывают цветы  ·  %d" % r.g.moves if r.g.moves and game.enabled("bees") else "Заказ выполнен!") if r.win else mission(r.g)
 	bar.size.x = 0
@@ -873,6 +874,7 @@ func developer():
 		original = profile
 		profile = Profile.new()
 		profile.test_profile()
+		profile.last_report = original.last_report
 		if original.p.round:
 			p.round = original.p.round.duplicate(true)
 		p.last = original.p.last.duplicate(true)

@@ -49,7 +49,7 @@ func record(i,kind,hp,remaining,reward):
 
 # Энергия суммируется по источникам. Для снега и керамики важны отдельные удары.
 func damage(i,amount,count=1,strong=0):
-	if i in g.ice:
+	if i in g.ice and stage!="contact":
 		var hp = g.ice[i]
 		var loss = cfg.ice_link if stage=="merge" else cfg.ice_hit*count
 		if stage in ["tool","cat","cross"]:
@@ -71,6 +71,8 @@ func damage(i,amount,count=1,strong=0):
 		"pots": loss = count
 		"crates": loss = mini(amount,cfg.crate_hit*count)
 		"leaves": loss = count
+	if stage=="contact":
+		loss = amount
 	b.hp = maxi(0,hp-loss)
 	record(i,kind,hp,b.hp,cfg.bud_score if kind=="buds" else cfg.block_score)
 	if b.hp==0:
@@ -89,7 +91,7 @@ func take(i,visual):
 	visual.append(i)
 	g.tiles.erase(i)
 	affected[i] = true
-	if i in g.ice or i in g.weed:
+	if (i in g.ice or i in g.weed) and (not stage.begins_with("wave_") or (force==0 and events.is_empty())):
 		damage(i,cfg.ice_link)
 
 func change(i,value):
@@ -112,6 +114,16 @@ func start_link(path):
 			damage(tip,cfg.ice_link)
 		if force>=cfg.bloom or game.star_at(g,tip):
 			next[tip] = true
+		elif not crosses:
+			# Как в 0.9.2, конец слабой линии задевает обычные преграды.
+			# Цветные большие бутоны реагируют только на прямую линию или вспышку.
+			stage = "contact"
+			var neighbors = layout.near[tip].duplicate()
+			neighbors.sort()
+			for i in neighbors:
+				var kind = g.block.get(i,{}).get("kind","weed" if i in g.weed else "")
+				if not g.block.get(i,{}).has("c") and cfg.contact.get(kind,0)>0:
+					damage(i,cfg.contact[kind])
 	if picked:
 		waves.append(picked)
 	link_points = game.link_score(path.size(),force,cfg)

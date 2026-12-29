@@ -9,6 +9,7 @@ const DEFAULTS = {
 	"opening_tries":8, "min_target":7, "max_target":16,
 	"chain":10, "base":100, "increment":10, "ice_score":500, "weed_score":500,
 	"bud_score":1000, "block_score":200, "delivery":800, "goal":0, "clear":0, "final":0,
+	"contact":{"snow":1,"pots":1,"crates":1,"leaves":1,"weed":1},
 	"snow_layers":2, "snow_hit":1, "snow_mega":1, "pots_layers":3, "crates_layers":4,
 	"leaves_layers":1, "crate_hit":2, "ice_layers":2, "ice_selectable":true,
 	"ice_mobile":false, "ice_link":2, "ice_hit":1,

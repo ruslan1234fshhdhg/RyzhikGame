@@ -1,6 +1,6 @@
 extends SceneTree
 
-var game = preload("res://systems/game.gd").new()
+var game = preload("res://tests/mvp_reference.gd").new()
 var tracing
 var turns = 0
 var wins = 0
@@ -8,7 +8,6 @@ var coverage = {}
 const EXPECTED = [100,100,100,77,82,87,100,92,78,75,84,75,72,77,75,68,75,74,100,70]
 
 func _initialize():
-	game.use_reference()
 	if "--trace" in OS.get_cmdline_user_args():
 		tracing = FileAccess.open("res://builds/trace.jsonl",FileAccess.WRITE)
 	call_deferred("run")
