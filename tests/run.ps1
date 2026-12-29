@@ -15,6 +15,7 @@ function Invoke-RyzhikTest {
 try {
     Invoke-RyzhikTest 'import' @('--headless','--import') ''
     Invoke-RyzhikTest 'rules' @('--headless','--quit-after','4','--script','tests/rules.gd') 'PASS rules'
+    Invoke-RyzhikTest 'openings' @('--headless','--quit-after','4','--script','tests/openings.gd') 'PASS openings 4000'
     Invoke-RyzhikTest 'verify_stars' @('--headless','--quit-after','4','--script','tests/verify_stars.gd') 'PASS 100 three-star replays'
     $simulation = @('--headless','--quit-after','4','--script','tests/simulate.gd')
     if ($Compare) {$simulation += @('--','--trace')}
@@ -38,8 +39,8 @@ try {
     # Results per difficulty, 100 independent first attempts per level.
     $counts = @(0,0,0)
     $wins = @(0,0,0)
-    $low = @(85,40,15)
-    $high = @(95,60,30)
+    $low = @(85,48,15)
+    $high = @(95,55,20)
     $expected = @(70,20,10)
     $seen = @{}
     foreach ($first in 1,26,51,76) {

@@ -20,7 +20,7 @@ section{padding:18px;background:white;border-radius:18px}h2{font-size:18px;margi
 <div id="detail" aria-live="polite"></div></section>
 <p>Бот выбирает ходы по подсказке. Нет покупок, нарядов, расходуемых усилителей и продолжений. Диапазоны заданы для средних по категориям. Отдельные уровни могут выходить за эти границы.</p></main>
 <script>
-const {data,totals,limits}=/*RESULTS*/null
+const {data,totals,limits,independent}=/*RESULTS*/null
 const labels=['Обычные','Сложные','Суперсложные','Все заказы']
 const colors=['#107669','#824298','#b73250','#18394a']
 const notes=['По 100 раскладок на заказ без бонуса серии и помощи за повторы.',
@@ -39,7 +39,7 @@ function show(mode){
  totals[mode].forEach((counts,t)=>{
     const card=document.createElement('article')
     card.style.setProperty('--t',colors[t])
-    card.innerHTML=labels[t]+' · '+data.filter(d=>t===3||d.tier===t).length+'<b>'+pct(counts)+'</b><small>'+counts.join(' из ')+'<br>'+(mode===3?'Ориентир около 20%':'Цель '+limits[t].join('–')+'%')+'</small>'
+    card.innerHTML=labels[t]+' · '+data.filter(d=>t===3||d.tier===t).length+'<b>'+pct(counts)+'</b><small>'+counts.join(' из ')+'<br>'+(mode===3?'Ориентир около 20%':'Цель '+(mode===0?independent:limits)[t].join('–')+'%')+'</small>'
     find('summary').append(card)
  })
  const bars=find('bars')
@@ -63,5 +63,5 @@ function show(mode){
  bars.children[selected-1].click()
 }
 tabs.forEach((b,i)=>b.onclick=()=>show(i))
-show(location.hash==='#stars'?3:1)
+show(location.hash==='#stars'?3:location.hash==='#first'?1:0)
 </script></html>

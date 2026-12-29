@@ -46,6 +46,7 @@ for (const part of [101,131,161,191]) {
     assert.equal(count,2500)
 }
 const limits = [[85,95],[40,60],[15,30],[70,85]]
+const independent = [[85,95],[48,55],[15,20],[70,85]]
 const totals = [0,1,2].map(m => limits.map((range,t) =>
     data.filter(r => t===3 || r.tier===t)
         .reduce(([w,n],r) => [w+r.trials[m][0], n+r.trials[m][1]], [0,0])))
@@ -54,12 +55,12 @@ const stars = limits.map((_,t) => data.filter(d=>t===3||d.tier===t)
     .reduce(([w,n],d)=>[w+d.trials[3][0],n+d.trials[3][1]],[0,0]))
 console.log('Three stars per victory',stars)
 const template = read('tests/curve.html')
-const json = JSON.stringify({data,totals:[...totals,stars],limits}).replace(/</g,'\\u003c')
+const json = JSON.stringify({data,totals:[...totals,stars],limits,independent}).replace(/</g,'\\u003c')
 fs.writeFileSync('builds/curve.html',template.replace('/*RESULTS*/null',()=>json))
 for (const [mode,groups] of totals.entries()) {
     for (const [t,[w,n]] of groups.entries()) {
         console.log(['Independent','First','All'][mode],t,w,n,(w*100/n).toFixed(2)+'%')
-        const [low,high] = limits[t]
+        const [low,high] = (mode===0 ? independent : limits)[t]
         assert(n>0 && w*100>=low*n && w*100<=high*n,'Проверьте баланс категории '+t+' в режиме '+mode)
     }
 }

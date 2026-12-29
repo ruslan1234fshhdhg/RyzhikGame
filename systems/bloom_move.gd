@@ -235,7 +235,7 @@ func resolve(engine,before,path,tool):
 	if not tool and g.weed and g.weed.size()==before.weed.size() and before.next_weed>=0:
 		g.weed[before.next_weed] = 1
 	game.tune(g)
-	var falling = game.settle(g,anchor)
+	var falling = game.settle(g,anchor,before,tool)
 	var reward = 0 if tool else reward_link(path)
 	var released = g.rose>=0 and not g.rose in g.block
 	if released:
@@ -246,6 +246,9 @@ func resolve(engine,before,path,tool):
 	g.next_weed = game.weed_target(g)
 	var win = game.left(g)==0
 	var shuffled = not win and game.ensure(g)
+	if shuffled and g.get("pity","") and game.useful_triple(g,g.pity):
+		g.pity = ""
+		g.dry_turns = 0
 	return {"g":g,"cat_hits":cat_hits,"new_stars":reward,"released":released,"activated":not crosses.is_empty(),
 		"link_points":link_points,"bloom_points":bloom_points,"depth":depth,"force":force,"mega":mega,"win":win,"waves":waves,"blooms":blooms,"crosses":crosses.keys(),
 		"affected":affected.keys(),"falling":falling,"shuffled":shuffled,"points":g.score-before.score}

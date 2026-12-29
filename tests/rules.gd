@@ -141,6 +141,7 @@ func run():
 	check_balance()
 	check_math()
 	check_skill()
+	check_rng()
 	check_wonders()
 	print("PASS rules, goals, lives, economy, pet, recovery, migration")
 	quit()
@@ -354,6 +355,81 @@ func check_skill():
 	g.seed = 2577
 	assert(game.bee_target(g)==chosen)
 	print("PASS skill: charge queue, rainbow tiers, bee priorities")
+
+func check_rng():
+	# Неподвижные элементы и учебное мегацветение сохраняются.
+	var lesson = game.start(15,107)
+	assert(game.power(lesson,[1,11,21,31,41,51,61])==42)
+	var rerolled = false
+	for seed_value in range(3100,3170):
+		var first = game.deal(14,seed_value,seed_value)
+		var g = game.start(14,seed_value)
+		var check = game.opening_metrics(g)
+		assert(g.origin==seed_value and check.penalty==0)
+		assert(g.block==first.block and g.ice==first.ice)
+		var candidate = first
+		for n in game.OPENING_TRIES:
+			if not game.opening_metrics(candidate).penalty:
+				assert(candidate==g)
+				break
+			rerolled = true
+			candidate = game.deal(14,seed_value,candidate.seed)
+	assert(rerolled)
+	var field = game.start(14,222)
+	for f in field.tiles.values():
+		f.c = "b"
+		f.s = 1
+	assert(game.has_opening_mega(field))
+	var snap = field.duplicate(true)
+	game.repair_opening(field)
+	assert(game.opening_metrics(field).penalty==0 and snap.block==field.block)
+	var dead = game.start(14,222)
+	for i in dead.tiles:
+		dead.tiles[i].c = "ybp"[(int(i/10.0)+i%10)%3]
+	# Искусственная доска с единственным центральным тюльпаном у горшка.
+	var center = 35
+	dead.tiles[center].c = "t"
+	for i in dead.tiles.keys():
+		if i!=center and not i in game.geo(dead).near[center] and not i in [0,1,2]:
+			dead.tiles.erase(i)
+	assert(not game.options(dead,true))
+	var blocks = dead.block.duplicate(true)
+	assert(game.ensure(dead) and game.options(dead,true))
+	assert(game.useful_triple(dead,"t") and dead.block==blocks)
+	# Проверяем строгую границу дефицита на 10 и 11 цветах.
+	var dry = game.start(14,222)
+	dry.tiles.clear()
+	for i in [0,1,2,3,4,5,6,7,11,12]:
+		dry.tiles[i] = {"c":"t" if i==0 else "y","s":1}
+	var before = dry.duplicate(true)
+	assert(game.pity_color(dry,before,"")=="")
+	assert(game.pity_color(dry,dry.duplicate(true),"")=="")
+	var saved = dry.duplicate(true)
+	assert(game.pity_color(dry,saved,"")=="t" and dry.dry_turns==3)
+	var scarce = before.duplicate(true)
+	scarce.tiles[13] = {"c":"y","s":1}
+	assert(game.pity_color(scarce,before,"")=="t")
+	scarce.tiles[1].c = "t"
+	scarce.tiles[2].c = "t"
+	assert(game.pity_color(scarce,scarce.duplicate(true),"")=="" and not scarce.pity)
+	dry.t += 1
+	assert(game.pity_color(dry,saved,"")=="" and not dry.dry_turns)
+	var snow = game.start(11,222)
+	snow.dry_turns = 2
+	before = snow.duplicate(true)
+	snow.block[snow.block.keys()[0]].hp -= 1
+	assert(game.pity_color(snow,before,"")=="" and not snow.dry_turns)
+	assert(game.pity_color(snow,snow.duplicate(true),"paw")=="" and not snow.dry_turns)
+	var normal = game.start(14,933)
+	var helped = normal.duplicate(true)
+	var matches = 0
+	for n in 10000:
+		var a = game.flower(normal)
+		var b = game.flower(helped,"t")
+		assert(a.s==b.s)
+		matches += int(b.c=="t")
+	assert(normal.seed==helped.seed and matches>2600 and matches<2900)
+	print("PASS RNG, weighted target ",matches,"/10000")
 
 func check_session():
 	var tester = Profile.new()

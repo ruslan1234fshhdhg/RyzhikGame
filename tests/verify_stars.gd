@@ -26,6 +26,7 @@ func _initialize():
 		for n in 3:
 			assert(spec.thresholds[n]==int(entry.thresholds[n]))
 		if record:
+			print("Recording ",id)
 			for n in range(-1,1000):
 				var origin = int(entry.seed) if n<0 else 41000021+id+113*n
 				var score = replay(game,id,origin)
