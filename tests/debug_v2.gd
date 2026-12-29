@@ -8,6 +8,10 @@ func run():
 	app.no_save = true
 	root.add_child(app)
 	app.developer()
+	if DisplayServer.get_name()!="headless":
+		app.test_level(11,1011)
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://builds/core-snow.png")
 	app.test_level(15,1005)
 	var original = app.p.round.duplicate(true)
 	var expected = app.game.turn(original,[1,11,21,31,41,51,61])

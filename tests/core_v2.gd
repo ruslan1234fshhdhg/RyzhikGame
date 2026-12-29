@@ -212,6 +212,16 @@ func profiles():
 		g = game.start(id,7000003+id)
 		check(g==game.start(id,g.origin) and game.options(g) and game.spec(g).id==id,id)
 		check(game.geo(g).ids.all(func(i): return game.geo(g).near[i].size()<=6),"geometry")
+	var full = Game.new()
+	full.profile_name = "FULL"
+	var rain = full.start(4,818)
+	rain.turn = 2
+	var path = full.hint(rain)
+	var r = full.turn(rain,path)
+	check(r.energy.any(func(e): return e.phase=="bonus"),"rain history")
+	Replay.save(Replay.report(full,rain,path,"",r),"res://builds/check-full.json")
+	var replay = Replay.replay("res://builds/check-full.json")
+	check(replay and replay.result==r,"full replay")
 	for key in Game.Balance.FEATURES:
 		player.game.profile_name = "FULL"
 		player.game.modifiers = {key:false}

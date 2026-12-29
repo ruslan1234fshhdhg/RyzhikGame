@@ -279,7 +279,7 @@ func reward_link(path):
 			change(i,cfg.bloom-1)
 			created += 1
 	if created<count:
-		created += game.plant(g,count-created)
+		created += game.plant(g,count-created,false,energy)
 	return created
 
 func resolve(engine,before,path,tool,detailed=true):
@@ -329,9 +329,9 @@ func resolve(engine,before,path,tool,detailed=true):
 	if released:
 		g.rose = -1
 		if game.enabled("rose") and game.enabled("rainbow"):
-			game.plant(g,2)
+			game.plant(g,2,false,energy)
 	if game.enabled("rain") and game.enabled("rainbow") and g.bloom_rain and not tool and g.turn%cfg.rain_period==0:
-		game.plant(g,1)
+		game.plant(g,1,false,energy)
 	g.next_weed = game.weed_target(g)
 	var shuffled = not win and g.moves>0 and game.ensure(g)
 	return {"g":g,"cat_hits":cat_hits,"new_stars":reward,"released":released,"activated":not crosses.is_empty(),

@@ -342,6 +342,7 @@ func more(price):
 	p.round.extra = true
 	p.round.moves = 5 if price else 3
 	p.round.continued = p.round.moves
+	game.ensure(p.round)
 	if p.settings.get("stats",true):
 		p.stats.revives += 1
 	p.round.log.append(["extra",p.round.moves])

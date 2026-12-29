@@ -400,9 +400,13 @@ func _draw():
 		effects()
 	if diagnostics:
 		var info = "Seed %s   S %d   Волна %s   %s" % [g.origin,game.power(g,path) if path else (result.force if result else 0),str(wave_index) if wave_index>=0 else "–",game.profile_name]
-		draw_rect(Rect2(10,4,1060,85),Color("0c2335ed"))
-		draw_string(Kit.BODY,Vector2(12,39),info,HORIZONTAL_ALIGNMENT_CENTER,1056,32,Color.WHITE)
-		draw_string(Kit.BODY,Vector2(12,77),last_move,HORIZONTAL_ALIGNMENT_CENTER,1056,31,Color("ffe199"))
+		# Диагностика занимает зазор под HUD, не закрывая верхние клетки.
+		var top = (346.0-rest.y if result else 346.0-position.y)/scale.y
+		var left = 540.0-514.0/scale.x
+		var width = 1028.0/scale.x
+		draw_rect(Rect2(left,top,width,91.0/scale.y),Color("0c2335ed"))
+		draw_string(Kit.BODY,Vector2(left,top+37.0/scale.y),info,HORIZONTAL_ALIGNMENT_CENTER,width,roundi(32.0/scale.y),Color.WHITE)
+		draw_string(Kit.BODY,Vector2(left,top+78.0/scale.y),last_move,HORIZONTAL_ALIGNMENT_CENTER,width,roundi(30.0/scale.y),Color("ffe199"))
 		for i in geo.ids:
 			var pt = point(i)+Vector2(-55,-35)
 			draw_rect(Rect2(pt-Vector2(34,28),Vector2(68,35)),Color("112436"))

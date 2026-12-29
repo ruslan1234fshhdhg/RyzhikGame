@@ -16,6 +16,7 @@ try {
     Invoke-RyzhikTest 'import' @('--headless','--import') ''
     Invoke-RyzhikTest 'rules' @('--headless','--quit-after','4','--script','tests/rules.gd') 'PASS rules'
     Invoke-RyzhikTest 'openings' @('--headless','--quit-after','4','--script','tests/openings.gd') 'PASS openings 4000'
+    Invoke-RyzhikTest 'verify_v2' @('--headless','--quit-after','4','--script','tests/verify_v2.gd') 'PASS 100 pure solutions'
     Invoke-RyzhikTest 'core_v2' @('--headless','--quit-after','4','--script','tests/core_v2.gd') 'PASS core v2 checks'
     Invoke-RyzhikTest 'replay' @('--headless','--quit-after','4','--script','tests/replay.gd','--','res://builds/check-move.json') 'PASS replay'
     Invoke-RyzhikTest 'debug_v2' @('--headless','--fixed-fps','30','--quit-after','1500','--script','tests/debug_v2.gd') 'PASS sandbox playback'

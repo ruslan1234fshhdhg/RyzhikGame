@@ -308,7 +308,7 @@ func prepare(g):
 	if g.bloom_rain:
 		plant(g,balance(g).rain_start)
 
-func plant(g,count,full=false):
+func plant(g,count,full=false,changes=null):
 	var ids = []
 	for i in geo(g).ids:
 		if color(g,i) and not g.tiles[i].get("star",false):
@@ -318,7 +318,10 @@ func plant(g,count,full=false):
 		var i = ids.pop_at(posmod(g.origin+g.turn+n,ids.size()))
 		if not full:
 			g.tiles[i].star = true
-		g.tiles[i].s = 7 if not full else 9
+		var value = ripe(g) if not full else balance(g).bloom-1
+		if changes!=null:
+			changes.append({"phase":"bonus","cell":i,"from":g.tiles[i].s,"to":value})
+		g.tiles[i].s = value
 	return planted
 
 # Помогаем на старте видимой цепочкой, сохраняя препятствия, цвета и порядок выпадения.
@@ -491,6 +494,7 @@ func extra_distance(g,extra_moves=3):
 	var probe = g.duplicate(true)
 	probe.moves = extra_moves
 	probe.extra = true
+	ensure(probe)
 	for step in 2:
 		var action = hint(probe)
 		if not action:

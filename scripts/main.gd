@@ -627,7 +627,7 @@ func play():
 	board.bonus.connect(collect_bonus)
 	board.bloom.connect(audio.effect)
 	var field_height = 178+174*(int(Array(game.spec(g).shape.split("")).max())-1)
-	var inset = 112 if season==0 else 0
+	var inset = 112 if season==0 or board.diagnostics else 0
 	var factor = minf(0.99,(h-728-inset)/field_height)
 	board.scale = Vector2.ONE*factor
 	board.position = Vector2(540*(1-factor),345+inset+(h-728-inset-1410*factor)*0.5)
