@@ -1,4 +1,4 @@
-param([string]$Godot = "C:\Godot\Godot_v4.8-stable_win64_console.exe")
+param([string]$Godot = "C:\Godot\Godot_v4.8-stable_win64_console.exe", [string]$ApkName = "Ryzhik.apk")
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -8,7 +8,8 @@ try {
     $env:ANDROID_USER_HOME = Join-Path $root 'android-home'
     $env:TEMP = Join-Path $root 'temp'
     $env:TMP = $env:TEMP
-    $apk = Join-Path $PSScriptRoot 'builds\Ryzhik.apk'
+    if ($ApkName -notmatch '^[a-zA-Z0-9._-]+\.apk$') {throw 'Expected an APK filename'}
+    $apk = Join-Path $PSScriptRoot "builds\$ApkName"
     & $Godot --headless --export-debug Android $apk
     if ($LASTEXITCODE) {throw 'Export failed'}
     $tools = Join-Path $env:ANDROID_HOME 'build-tools\36.1.0'
