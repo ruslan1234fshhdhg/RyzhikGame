@@ -363,6 +363,8 @@ func check_rng():
 	# Неподвижные элементы и учебное мегацветение сохраняются.
 	var lesson = game.start(15,107)
 	assert(game.power(lesson,[1,11,21,31,41,51,61])==42)
+	var previous_mode = game.opening_mode
+	game.opening_mode = 0 # Здесь проверяем выбор первого допустимого кандидата V2.
 	var rerolled = false
 	for seed_value in range(3100,3170):
 		var first = game.deal(14,seed_value,seed_value)
@@ -377,6 +379,7 @@ func check_rng():
 				break
 			rerolled = true
 			candidate = game.deal(14,seed_value,candidate.opening_seed)
+	game.opening_mode = previous_mode
 	assert(rerolled)
 	var field = game.start(14,222)
 	for f in field.tiles.values():

@@ -1,6 +1,19 @@
+# Проверки 0.11.0-dev
+
+Из корня GodotProject в PowerShell
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/run.ps1 -Compare -Graphics
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/compare_v3.ps1 -Count 100 -Workers 6
+```
+
+Первая команда включает регрессию партии, бюджет анализатора, обе версии старта, сравнение прогноза с реальным ходом и жест A → B → A. Тест openings и записанные решения solutions_v2 явно используют V2, потому что зависят от прежнего выбора кандидата. Для отдельной проверки V3 можно передать скрипту openings.gd аргументы `-- 1000 v3 41000021`. Проверки текущего генератора есть в core_v3 и в стенде.
+
+Вторая команда использует Godot и Python 3.10+ без пакетов. Она проверяет результаты всех процессов и сохраняет в builds файлы GAMEPLAY_V3_DATA.md и GAMEPLAY_V3.csv. Сводка и сырые суммы последнего полного прогона продублированы в docs. Время зависит от машины и нагрузки. Методика описана [в отчёте](GAMEPLAY_V3.md). Сценарий player_turn.gd сохраняет трассу в builds/player-turn.md, графический preview_v3.gd сохраняет forecast-a.png и forecast-b.png.
+
 # Проверки 0.10.0-dev
 
-См. [новый отчёт](GAMEPLAY_TEST_REPORT.md). Команда tests/run.ps1 с -Compare сверяет MVP и запускает стратегии. Старые проверки трёх звёзд и коридоров побед выделены в -LegacyTargets. Они рассчитаны на 0.9.2.
+См. [отчёт V2](GAMEPLAY_TEST_REPORT.md). Команда tests/run.ps1 с -Compare сверяет MVP и запускает стратегии. Старые проверки трёх звёзд и коридоров побед выделены в -LegacyTargets. Они рассчитаны на 0.9.2.
 
 ## Историческая справка до переработки
 

@@ -31,7 +31,11 @@ func sample(id,count,base):
 		rejected[1] += int(not initial.access)
 		rejected[2] += int(initial.mega)
 		if initial.penalty==0:
-			assert(g==raw)
+			if not game.opening_mode:
+				assert(g==raw)
+			else:
+				var cfg = game.balance(g)
+				assert(game.Potential.quality(game.potential(g),game.spec(g),cfg)>=game.Potential.quality(game.potential(raw),game.spec(g),cfg))
 		else:
 			changed += 1
 		if n%100==0:
@@ -55,6 +59,7 @@ func sample(id,count,base):
 
 func _initialize():
 	var args = OS.get_cmdline_user_args()
+	game.opening_mode = 1 if "v3" in args else 0
 	var count = int(args[0]) if args else 1000
 	var levels = range(1,101) if "all" in args else [3,11,12,14]
 	var base = int(args[2]) if args.size()>2 else 41000021

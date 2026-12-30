@@ -16,6 +16,13 @@ const MAX_TARGET = Balance.DEFAULTS.max_target
 var profile_name = Balance.PURE_GAMEPLAY
 var modifiers = {}
 var configs = {}
+const Potential = preload("res://systems/board_potential.gd")
+# -1 наследует настройки уровня, 0 воспроизводит V2, 1 включает ранжирование.
+var opening_mode = -1
+
+func potential(g):
+	return Potential.new().scan(geo(g),spec(g),balance(g),g.tiles,g.block,g.ice,g.weed)
+
 
 func enabled(key):
 	return modifiers.get(key,profile_name==Balance.FULL)
@@ -101,17 +108,33 @@ func start(id, origin=-1):
 		ensure(lesson)
 		return lesson
 	var next_seed = origin
+	var cfg = balance({"id":id})
+	var ranked = cfg.rank_openings if opening_mode<0 else opening_mode==1
+	var selected
+	var quality = -INF
+	var accepted = 0
 	var closest
 	var penalty = INF
-	for attempt in balance({"id":id}).opening_tries:
+	for attempt in cfg.opening_tries:
 		var candidate = deal(id,origin,next_seed)
 		next_seed = candidate.opening_seed
 		var check = opening_metrics(candidate)
 		if check.penalty==0:
-			return candidate
+			if not ranked:
+				return candidate
+			var value = Potential.quality(potential(candidate),spec(candidate),cfg)
+			if value>quality:
+				quality = value
+				selected = candidate
+			accepted += 1
+			if accepted>=cfg.rank_count:
+				break
+			continue
 		if check.penalty<penalty:
 			penalty = check.penalty
 			closest = candidate
+	if selected:
+		return selected
 	repair_opening(closest)
 	return closest
 

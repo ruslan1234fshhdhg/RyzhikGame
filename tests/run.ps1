@@ -18,6 +18,9 @@ try {
     Invoke-RyzhikTest 'openings' @('--headless','--quit-after','4','--script','tests/openings.gd') 'PASS openings 4000'
     Invoke-RyzhikTest 'verify_v2' @('--headless','--quit-after','4','--script','tests/verify_v2.gd') 'PASS 100 pure solutions'
     Invoke-RyzhikTest 'core_v2' @('--headless','--quit-after','4','--script','tests/core_v2.gd') 'PASS core v2 checks'
+    Invoke-RyzhikTest 'player_turn' @('--headless','--quit-after','4','--script','tests/player_turn.gd') 'PASS player turn'
+    Invoke-RyzhikTest 'core_v3' @('--headless','--quit-after','4','--script','tests/core_v3.gd') 'PASS v3 100 levels'
+    Invoke-RyzhikTest 'preview_v3' @('--headless','--fixed-fps','30','--quit-after','300','--script','tests/preview_v3.gd') 'PASS drag A B A'
     Invoke-RyzhikTest 'replay' @('--headless','--quit-after','4','--script','tests/replay.gd','--','res://builds/check-move.json') 'PASS replay'
     Invoke-RyzhikTest 'debug_v2' @('--headless','--fixed-fps','30','--quit-after','1500','--script','tests/debug_v2.gd') 'PASS sandbox playback'
     if ($LegacyTargets) {
@@ -88,6 +91,7 @@ try {
     $scenes = @('--fixed-fps','12','--quit-after','6500','--script','tests/scenes.gd')
     Invoke-RyzhikTest 'scenes' (@('--headless') + $scenes) 'PASS all 100 levels'
     if ($Graphics) {
+        Invoke-RyzhikTest 'forecast' @('--resolution','405x720','--audio-driver','Dummy','--fixed-fps','30','--quit-after','300','--script','tests/preview_v3.gd') 'PASS drag A B A'
         Invoke-RyzhikTest 'graphics' (@('--audio-driver','Dummy') + $scenes) 'PASS all 100 levels'
         foreach ($size in @('390x844','405x720')) {
             Invoke-RyzhikTest "screens-$size" @('--resolution',$size,'--audio-driver','Dummy','--quit-after','3200','--script','tests/screens.gd') 'win ('

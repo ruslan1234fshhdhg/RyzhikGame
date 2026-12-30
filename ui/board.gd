@@ -53,7 +53,50 @@ var tip_id = -1
 var highlight = -1
 var highlight_at = 0.0
 
+var forecast = {}
+var winning_lengths = []
+var lost_win = false
+
+func clear_forecast():
+	forecast.clear()
+	winning_lengths.clear()
+	lost_win = false
+
+# Вызывается по сигналу changed. Изменения в волнах адресованы клеткам
+# ПОСЛЕ первого падения. Подсветить нужно соответствующие цветы ДО падения.
+func preview(r):
+	forecast.clear()
+	lost_win = false
+	if not path or guide:
+		clear_forecast()
+		return
+	while winning_lengths and winning_lengths.back()>=path.size():
+		winning_lengths.pop_back()
+	if not r:
+		return
+	if r.win:
+		winning_lengths.append(path.size())
+	else:
+		lost_win = not winning_lengths.is_empty()
+	for event in r.events:
+		for change in event.energy:
+			var i = change.cell
+			if i not in r.pre.spawned:
+				var origin = i-r.pre.falling.get(i,0)
+				if origin not in forecast:
+					forecast[origin] = "energy"
+		for i in event.sources:
+			if i in g.block:
+				forecast[i] = "bloom"
+			elif i not in r.pre.spawned:
+				forecast[i-r.pre.falling.get(i,0)] = "bloom"
+	for hit in r.damage:
+		if hit.cell not in forecast or forecast[hit.cell]=="energy":
+			forecast[hit.cell] = "damage"
+	queue_redraw()
+
 func setup(engine, state):
+	clear_forecast()
 	game = engine
 	g = state
 	geo = game.geo(g)
@@ -181,6 +224,7 @@ func buzz(ms, strength):
 		Input.vibrate_handheld(ms,strength)
 
 func animate(r,tip):
+	clear_forecast()
 	rest = position
 	shaken = not relaxed and (r.blooms>=1 or r.activated)
 	if r.blooms>=1 or r.activated:
@@ -364,16 +408,20 @@ func _draw():
 			draw_polyline(selected,Color(pair[1]),pair[0],true)
 	if path and not guide:
 		var tip = point(path[-1])
-		draw_arc(tip,98+5*pulse,0,TAU,56,Color("fffebb"),7,true)
+		draw_arc(tip,98+5*pulse,0,TAU,56,Color("ff5749") if lost_win else Color("fffebb"),13 if lost_win else 7,true)
 		for n in 3:
 			icon("spark",tip+Vector2.from_angle(elapsed*2+n*TAU/3)*91,38)
-	if not result and path.size()>=game.balance(g).min_chain:
-		var endpoint = path[-1]
-		var strength = game.power(g,path)
-		if strength>=game.balance(g).bloom and not g.block.has(endpoint):
-			for i in game.radius_cells(g,endpoint,strength):
-				if not i in path:
-					draw_arc(point(i),82,0,TAU,36,Color(1,0.93,0.62,0.76),5,true)
+	if not result:
+		for i in forecast:
+			if i in path:
+				continue
+			match forecast[i]:
+				"bloom":
+					draw_arc(point(i),82,0,TAU,44,Color("ffec8b"),9,true)
+				"damage":
+					draw_polyline(hex(point(i),88),Color("ffaf61"),7,true)
+				"energy":
+					draw_arc(point(i),82,0,TAU,44,Color("a4fff2be"),5,true)
 	if not result and g.get("next_weed",-1)>=0:
 		var risk = point(g.next_weed)
 		draw_arc(risk,81+5*pulse,0,TAU,36,Color("ffb735"),9,true)

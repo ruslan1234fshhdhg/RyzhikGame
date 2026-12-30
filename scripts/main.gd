@@ -38,6 +38,7 @@ var hud
 var mascot
 var score_label
 var moves_label
+var forecast_back
 var power_label
 var star_fill
 var star_icons = []
@@ -647,6 +648,8 @@ func play():
 	for n in [game.balance(g).bloom,game.balance(g).mega]:
 		picture(strip,"spark",180+570.0*n/game.balance(g).mega,1,63,63)
 	power_label = label(strip,"Сила",818,3,179,55,36,GOLD)
+	forecast_back = panel(strip,186,54,826,109,"a32c40","ffb897",28,4)
+	forecast_back.hide()
 	note = label(strip,tip(g),186,51,826,115,39,CREAM,BODY,1,true)
 	tools()
 	if not g.moves:
@@ -759,10 +762,13 @@ func line_change(path,guide):
 	if not p.round or locked:
 		return
 	var g = p.round
+	forecast_back.hide()
 	var force = game.power(g,path)
 	bar.size.x = minf(570,570.0*force/game.balance(g).mega)
 	power_label.text = "Сила "+str(force) if path else "Сила"
 	react("happy" if force>=game.balance(g).mega else ("wink" if force>=game.balance(g).bloom else ("sad" if g.moves<3 else "watch")))
+	if guide or not path:
+		board.clear_forecast()
 	if guide:
 		tools()
 	if not path:
@@ -772,29 +778,30 @@ func line_change(path,guide):
 		note.text = {1:"Веди за лапкой по красным цветам",2:"Сложи 10 силы для цветения в конце цепочки",4:"Закончи линию на бутоне с числом",6:"Разбей лёд на пути цепочки",7:"Раскрой цветок около горшка",11:"Два попадания растопят сугроб",28:"Соедини цветы под плющом",13:"Освободи путь лентам вниз",15:"Соедини подсолнухи для мегацветения"}.get(g.id,"Веди за лапкой")
 		return
 	var r = game.turn(g,path,"",false)
+	board.preview(r)
 	if not r:
 		note.text = "Добавь ещё один цветок или вернись к радужному" if path.size()==2 and game.star_at(g,path[0]) else "Ещё %d до цепочки" % (game.balance(g).min_chain-path.size())
 		return
-	var effect = "Цветение" if r.blooms else "Рост до %d" % force
-	if path[-1] in g.block:
-		effect = "Бутон раскроется" if not path[-1] in r.g.block else "Урон бутону −%d" % (g.block[path[-1]].hp-r.g.block[path[-1]].hp)
-	elif r.mega:
-		effect = "Мегацветение"
+	var effect = "Мега · " if r.mega else ""
+	if path[-1] in g.block and not r.blooms:
+		effect = "Бутон −%d · " % (g.block[path[-1]].hp-r.g.block[path[-1]].hp)
 	elif r.activated:
-		effect = "Удар крестом"
+		effect = "Крест · "
+	var summary = "%sРаскрытий %d · +%d очк." % [effect,r.blooms,r.points]
+	var left = game.main_left(r.g)
+	var delta = "Цель %d → %d" % [game.main_left(g),left]
+	if game.spec(g).mode=="score":
+		delta = "%d / %d" % [r.g.score,game.spec(g).target]
+	elif r.new_stars:
+		delta += " · Радужных %d" % r.new_stars
 	if guide:
-		effect = "Нажми на радужный бутон" if path.size()==1 else "Веди от лапки к звезде"
-	if r.depth>1 and not guide:
-		effect += " ×%d" % r.depth
-	var progress = game.main_left(g)-game.main_left(r.g)
-	var delta = "Останется %d" % game.main_left(r.g) if progress>0 else "Цель пока без изменений"
-	if r.new_stars:
-		delta = "Радужные ×%d" % r.new_stars + ("  ·  "+delta if progress>0 else "")
+		summary = "Нажми на радужный бутон" if path.size()==1 else "Веди от лапки к звезде"
 	if r.win:
-		delta = "Победа!"
-	elif r.g.moves==0:
-		delta = "До цели ещё %d" % game.main_left(r.g)
-	note.text = "%s  ·  +%d очк.\n%s" % [effect,r.points,delta]
+		delta = "Победа!  " + delta
+	elif board.lost_win:
+		forecast_back.show()
+		delta = "Была победа!  " + delta
+	note.text = summary+"\n"+delta
 
 func commit(path):
 	if locked or is_instance_valid(popup):
@@ -811,6 +818,7 @@ func commit(path):
 		audio.cue(audio.CRACK)
 	if r.cat_hits:
 		audio.effect(true)
+	forecast_back.hide()
 	board.animate(r,path[-1])
 	draw_hud(r.g,-1 if board.diagnostics and playback>=2 else r.g.score-r.points)
 	react("happy" if r.win or r.mega else ("wink" if r.waves.size()>1 else "watch"))

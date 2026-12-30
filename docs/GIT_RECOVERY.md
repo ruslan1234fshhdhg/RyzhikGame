@@ -1,6 +1,10 @@
+# Исходная точка V3
+
+Ветка `gameplay-core-v3` начата от `3daee930e35b38a286d12d862a50444b5a3aaa15` на `feature/gameplay-core-v2`. Локальный тег `backup/pre-gameplay-core-v3-20261230` сохраняет это состояние. Проверка без изменения рабочего дерева выполняется командой `git show --stat backup/pre-gameplay-core-v3-20261230`. Для сравнения только стартовой раздачи в V3 достаточно выставить `Game.opening_mode = 0` на экземпляре игры.
+
 # Как вернуться к версии 0.9.2
 
-Откройте PowerShell в C:\Games\RyzhikGame\GodotProject. Исходная игра вместе с правками от 28 декабря хранится в локальном Git, ветка backup/state-092. Тег `backup/pre-gameplay-rework-20261229-2121` указывает на `0cf46c32300ce9c0cdfd857472e85ea764427f8a`. В main по-прежнему 0.9.1 (e62b800). Работа продолжается в feature/gameplay-core-v2.
+Откройте PowerShell в C:\Games\RyzhikGame\GodotProject. Исходная игра вместе с правками от 28 декабря хранится в локальном Git, ветка backup/state-092. Тег `backup/pre-gameplay-rework-20261229-2121` указывает на `0cf46c32300ce9c0cdfd857472e85ea764427f8a`. В main по-прежнему 0.9.1 (e62b800). Следующая после 0.9.2 версия разрабатывалась в feature/gameplay-core-v2.
 
 Посмотреть описание можно командой `git show --stat backup/pre-gameplay-rework-20261229-2121`. Для безопасного восстановления закройте игру и создайте отдельную рабочую папку. Текущие файлы сохранятся.
 

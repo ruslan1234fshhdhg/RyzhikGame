@@ -10,8 +10,10 @@ func run():
 		app.no_save = true
 		root.add_child(app)
 		app.developer()
+		app.game.opening_mode = 0
 		app.playback = 3
 	var game = preload("res://systems/game.gd").new()
+	game.opening_mode = 0 # solutions_v2.json содержит пути на полях V2.
 	var rows = JSON.parse_string(FileAccess.get_file_as_string("res://tests/solutions_v2.json"))
 	assert(rows.size()==game.LEVELS.size())
 	var steps = 0
