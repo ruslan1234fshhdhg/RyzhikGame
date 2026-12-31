@@ -40,6 +40,7 @@ static func describe(game,g,path):
 
 func _initialize():
 	var game = Game.new()
+	game.rules_v3 = true
 	var g = field(game)
 	assert(game.profile_name=="PURE_GAMEPLAY" and game.spec(g).shape=="6767676" and game.left(g)==7170)
 	var report = ["# Последний ход заказа 2","", "Контрольное состояние RNG = 0. Прочерк означает пустую клетку. В скобках указана энергия до и после передачи.", ""]

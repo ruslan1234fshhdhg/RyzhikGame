@@ -144,8 +144,12 @@ func build():
 			text_line("От 10 силы соседи получат +3. От 37 первый круг получит +6, второй +3.",140,37)
 			text_line(app.TIPS.get(app.game.spec(p.round).mode,"Сила складывается на последнем цветке."),136,37)
 			var ts = app.game.spec(p.round).thresholds
-			text_line("За цель получишь звезду. Очки за цветение растут с каждым раскрытием за ход.",148,37)
-			text_line("Две звезды от %d\nТри звезды от %d" % [ts[1],ts[2]],136,42)
+			text_line("За победу даётся одна звезда. Больше можно получить за очки или за экономию ходов.",164,37)
+			if app.game.balance(p.round).get("rating_model","score")=="efficiency":
+				text_line("Считаются только %d базовых ходов. Дополнительные ходы не увеличивают запас." % app.game.spec(p.round).moves,156,37)
+				text_line("2 звезды · %d очк. или запас от %d\n3 звезды · %d очк. или запас от %d" % [ts[1],app.game.required_savings(p.round,2),ts[2],app.game.required_savings(p.round,3)],130,37)
+			else:
+				text_line("Две звезды от %d\nТри звезды от %d" % [ts[1],ts[2]],136,42)
 			action("Попробовать",app.dismiss)
 			action("Подсказка для цели",reveal,"mint",false,"hint")
 			action("Подсказка на очки",score_reveal,"plum",false,"star")
@@ -309,6 +313,7 @@ func victory():
 	score.pivot_offset = score.size/2
 	score.create_tween().tween_property(score,"scale",Vector2.ONE,0.42).from(Vector2.ONE*0.58).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	y += 165
+	text_line(app.rating_caption(r),76,38)
 	if r.moves and app.game.enabled("bees"):
 		text_line("Пчёлы  ·  %d     Каскады и цветы  +%d" % [r.moves,r.get("bee_points",r.moves*300)],79,38)
 	picture(body,"coin",280,y,80,80)
@@ -342,7 +347,10 @@ func victory():
 		action("Далее  ·  "+str(r.id+1),go("level",r.id+1),"gold",false,"paw" if p.coins>=profile.FOOD else "")
 	if r.s<3:
 		var next = app.game.LEVELS[r.id-1].thresholds[r.s]
-		text_line("До следующей звезды  ·  %d очк." % maxi(0,next-r.score),80,38)
+		if p.last and app.game.balance(p.last).get("rating_model","score")=="efficiency":
+			text_line("Для %d зв. нужно %d очк. или запас от %d" % [r.s+1,next,app.game.required_savings(p.last,r.s+1)],98,36)
+		else:
+			text_line("До следующей звезды  ·  %d очк." % maxi(0,next-r.score),80,38)
 		action("Улучшить результат",go("level",r.id),"plum",false,"star")
 	if not r.doubled and r.coins and profile.rewarded_available():
 		action("Удвоить монеты  ·  тест рекламы",go("ad","double"),"mint",false,"coin")

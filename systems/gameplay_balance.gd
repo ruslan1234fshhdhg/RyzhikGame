@@ -6,6 +6,10 @@ const DEFAULTS = {
 	"growth":3, "ring1":6, "ring2":3,
 	"spawn_min":1, "spawn_max":3, "initial_weights":[1,1,1], "refill_weights":[1,1,1],
 	"initial_colors":{}, "refill_colors":{}, "palette":["t","y","b","p"],
+	"score_model":"D", "rating_model":"efficiency", "efficiency_percent":[20,40], "saved_bonus":500,
+	"length_after":4, "length_value":30, "length_cap":12, "power_value":6, "power_cap":27,
+	"soft_increment":4, "linear_increment":6, "excess_value":4, "bend":5, "burst_cap":20,
+	"refill_model":"A", "bag_copies":2, "absence_after":6, "absence_step":35,
 	"rank_openings":true, "rank_count":3, "search_budget":1024, "search_per_root":24,
 	"search_length":16, "long_length":5, "early_levels":15, "early_weight":1.5,
 	"independent_target":[4,3,2],
@@ -43,8 +47,35 @@ static func settings(level):
 	cfg.merge(level.get("balance",{}),true)
 	return cfg
 
+static func line_score(length,strength,cfg):
+	if length<cfg.min_chain:
+		return 0
+	var points = cfg.chain*strength
+	var model = cfg.get("score_model","A")
+	if model in ["B","D"]:
+		var extra = maxi(0,length-cfg.length_after)
+		points += cfg.length_value*(mini(extra,cfg.length_cap) if model=="D" else extra)
+	if model in ["C","D"]:
+		var power = maxi(0,strength-cfg.bloom)
+		points += cfg.power_value*mini(power,cfg.power_cap) if model=="D" else cfg.excess_value*power
+	return points
+
+static func triangle(n):
+	return int(n*(n-1)/2.0)
+
+# Разность накопленных сумм в BloomMove сохраняет цену раскрытия
+# независимо от распределения источников по волнам.
 static func bloom_score(n,cfg):
-	return cfg.base*n + int(cfg.increment*n*(n-1)/2.0)
+	var model = cfg.get("score_model","A")
+	if model=="B":
+		return cfg.base*n + cfg.linear_increment*triangle(n)
+	if model!="D":
+		return cfg.base*n + cfg.increment*triangle(n)
+	var front = mini(n,cfg.bend)
+	var tail = n-front
+	var rising = mini(tail,cfg.burst_cap-cfg.bend)
+	var steps = triangle(rising+1)+(tail-rising)*rising
+	return cfg.base*n + cfg.increment*(triangle(front)+tail*(cfg.bend-1)) + cfg.soft_increment*steps
 
 static func weighted(game,g,items,weights):
 	var total = 0
@@ -60,6 +91,18 @@ static func weighted(game,g,items,weights):
 			return items[k]
 	return items[-1]
 
+# Выбор без возвращения эквивалентен перемешиванию. Один вызов RNG
+# на элемент сохраняет парность с независимой осью (цвет / энергия).
+static func draw_bag(game,g,key,items,weights,copies):
+	if not g.get(key,[]):
+		var bag = []
+		for k in items.size():
+			if weights[k]>0:
+				for n in copies:
+					bag.append(items[k])
+		g[key] = bag
+	return g[key].pop_at(game.roll(g,g[key].size()))
+
 static func spawn(game,g,initial,help_color=""):
 	var cfg = game.balance(g)
 	var colors = cfg.initial_colors if initial else cfg.refill_colors
@@ -72,7 +115,18 @@ static func spawn(game,g,initial,help_color=""):
 			elif game.enabled("record") and c==g.get("favored",""):
 				w += cfg.record_weight
 		weights.append(w)
-	var color_id = weighted(game,g,cfg.palette,weights)
+	var model = "A" if initial else cfg.get("refill_model","A")
+	if model=="C":
+		if not g.has("absence"):
+			g.absence = {}
+		for k in cfg.palette.size():
+			var age = g.absence.get(cfg.palette[k],0)
+			if weights[k]>0:
+				weights[k] += mini(4,maxi(0,age-cfg.absence_after+1))*cfg.absence_step
+	var color_id = draw_bag(game,g,"color_bag",cfg.palette,weights,cfg.bag_copies) if model=="B" else weighted(game,g,cfg.palette,weights)
+	if model=="C":
+		for c in cfg.palette:
+			g.absence[c] = 0 if c==color_id else g.absence.get(c,0)+1
 	if not initial and game.enabled("adaptive") and g.get("bias","") in cfg.palette:
 		var index = cfg.palette.find(g.bias)
 		if weights[index]>0 and game.roll(g,100)<cfg.bias_percent:
@@ -83,4 +137,5 @@ static func spawn(game,g,initial,help_color=""):
 		chances = []
 		chances.resize(energies.size())
 		chances.fill(1)
-	return {"c":color_id,"s":weighted(game,g,energies,chances)}
+	var power = draw_bag(game,g,"energy_bag",energies,chances,cfg.bag_copies) if model=="D" else weighted(game,g,energies,chances)
+	return {"c":color_id,"s":power}

@@ -1,3 +1,7 @@
+# Исходная точка V4
+
+Ветка `gameplay-core-v4` начата от `a34124934e0e697aec1325eb4b109c4fc0150261`. Точка возврата хранится в локальном теге `backup/pre-gameplay-core-v4-20261231` и в ветке `gameplay-core-v3`. Проверить тег можно через `git show --stat backup/pre-gameplay-core-v4-20261231`. Для проверки прежних правил в текущем коде предусмотрено `game.rules_v3 = true`.
+
 # Исходная точка V3
 
 Ветка `gameplay-core-v3` начата от `3daee930e35b38a286d12d862a50444b5a3aaa15` на `feature/gameplay-core-v2`. Локальный тег `backup/pre-gameplay-core-v3-20261230` сохраняет это состояние. Проверка без изменения рабочего дерева выполняется командой `git show --stat backup/pre-gameplay-core-v3-20261230`. Для сравнения только стартовой раздачи в V3 достаточно выставить `Game.opening_mode = 0` на экземпляре игры.

@@ -5,9 +5,27 @@ const POLICIES = ["random","long","goal","energy"]
 var game = Game.new()
 var rng = RandomNumberGenerator.new()
 
+# Диагностика доступности среди просмотренных вариантов не меняет выбор.
+var watch_options = false
+var useful = false
+
+func useful_path(path,s,layout,level,cfg,tiles,blocks,ice,weed):
+	if path[-1] in blocks or s>=cfg.bloom-cfg.growth or tiles[path[0]].c==level.mode:
+		return true
+	if level.mode in ["ice","weed"]:
+		for i in path:
+			if i in ice or i in weed:
+				return true
+	if level.mode in Game.OBSTACLES:
+		for j in layout.near[path[-1]]:
+			if j in blocks:
+				return true
+	return false
+
 # Политики видят только текущие объекты и правила. Начинаем с тройки,
 # пробуем одно жадное продолжение из каждого направления и все его префиксы.
 func choose(layout,level,cfg,tiles,blocks,ice,weed,policy):
+	useful = false
 	var adj = {}
 	var aims = {}
 	for col in layout.cols:
@@ -60,6 +78,8 @@ func choose(layout,level,cfg,tiles,blocks,ice,weed,policy):
 			var tip = path[-1]
 			var direct = tip in blocks
 			s += 0 if direct else tiles[tip].s
+			if watch_options and not useful:
+				useful = useful_path(path,s,layout,level,cfg,tiles,blocks,ice,weed)
 			var value = path.size()
 			if policy!="long":
 				var bloom = s>=cfg.bloom and not direct
@@ -202,6 +222,7 @@ func compare(id,count):
 	return rows
 
 func _initialize():
+	game.rules_v3 = true
 	var args = OS.get_cmdline_user_args()
 	var out = FileAccess.open("res://builds/"+args[4]+".jsonl",FileAccess.WRITE)
 	for id in range(int(args[1]),int(args[3])+1,int(args[2])):

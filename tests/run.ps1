@@ -21,6 +21,9 @@ try {
     Invoke-RyzhikTest 'player_turn' @('--headless','--quit-after','4','--script','tests/player_turn.gd') 'PASS player turn'
     Invoke-RyzhikTest 'core_v3' @('--headless','--quit-after','4','--script','tests/core_v3.gd') 'PASS v3 100 levels'
     Invoke-RyzhikTest 'preview_v3' @('--headless','--fixed-fps','30','--quit-after','300','--script','tests/preview_v3.gd') 'PASS drag A B A'
+    Invoke-RyzhikTest 'controls_v4' @('--headless','--quit-after','4','--script','tests/controls_v4.gd') 'PASS controls V3 V4'
+    Invoke-RyzhikTest 'core_v4' @('--headless','--quit-after','4','--script','tests/core_v4.gd') 'PASS v4 ratings'
+    Invoke-RyzhikTest 'preview_v4' @('--headless','--fixed-fps','30','--quit-after','500','--script','tests/preview_v4.gd') 'PASS V4 preview'
     Invoke-RyzhikTest 'replay' @('--headless','--quit-after','4','--script','tests/replay.gd','--','res://builds/check-move.json') 'PASS replay'
     Invoke-RyzhikTest 'debug_v2' @('--headless','--fixed-fps','30','--quit-after','1500','--script','tests/debug_v2.gd') 'PASS sandbox playback'
     if ($LegacyTargets) {
@@ -92,9 +95,10 @@ try {
     Invoke-RyzhikTest 'scenes' (@('--headless') + $scenes) 'PASS all 100 levels'
     if ($Graphics) {
         Invoke-RyzhikTest 'forecast' @('--resolution','405x720','--audio-driver','Dummy','--fixed-fps','30','--quit-after','300','--script','tests/preview_v3.gd') 'PASS drag A B A'
+        Invoke-RyzhikTest 'rating_v4' @('--resolution','405x720','--audio-driver','Dummy','--fixed-fps','30','--quit-after','500','--script','tests/preview_v4.gd') 'PASS V4 preview'
         Invoke-RyzhikTest 'graphics' (@('--audio-driver','Dummy') + $scenes) 'PASS all 100 levels'
         foreach ($size in @('390x844','405x720')) {
-            Invoke-RyzhikTest "screens-$size" @('--resolution',$size,'--audio-driver','Dummy','--quit-after','3200','--script','tests/screens.gd') 'win ('
+            Invoke-RyzhikTest "screens-$size" @('--resolution',$size,'--audio-driver','Dummy','--fixed-fps','30','--quit-after','3200','--script','tests/screens.gd') 'end ('
             $target = "builds/$size"
             New-Item -ItemType Directory -Force $target | Out-Null
             Get-ChildItem builds/*.png -File | Where-Object { $_.Name -notmatch '^(android_|Ryzhik-)' } | Copy-Item -Destination $target

@@ -230,7 +230,7 @@ func check_math():
 	g.tiles[10].s = 9
 	r = game.turn(g,row)
 	assert(r.mega and r.force==37 and r.g.tiles[15].s==7 and r.g.tiles[16].s==4)
-	assert(r.points==470 and r.g.mega==1)
+	assert(r.points==662 and r.g.mega==1) # 370 + 30 за длину + 162 за силу + 100
 	g.tiles[15].star = true
 	g.tiles[15].s = 7
 	g.tiles[16].star = true
@@ -259,7 +259,7 @@ func check_math():
 		total += event.points
 		assert(event.total==total)
 	assert(game.stars(win,total)==game.stars(win))
-	assert(game.link_score(8,16)==game.link_score(4,8)*2)
+	assert(game.link_score(8,16)==316 and game.link_score(4,8)==80)
 	var old = Profile.new()
 	var data = old.fresh()
 	data.round = win

@@ -19,6 +19,10 @@ var configs = {}
 const Potential = preload("res://systems/board_potential.gd")
 # -1 наследует настройки уровня, 0 воспроизводит V2, 1 включает ранжирование.
 var opening_mode = -1
+var rules_v3 = false:
+	set(value):
+		rules_v3 = value
+		configs.clear()
 
 func potential(g):
 	return Potential.new().scan(geo(g),spec(g),balance(g),g.tiles,g.block,g.ice,g.weed)
@@ -30,6 +34,10 @@ func enabled(key):
 func balance(g):
 	if not configs.has(g.id):
 		configs[g.id] = Balance.settings(spec(g))
+		if rules_v3:
+			configs[g.id].score_model = "A"
+			configs[g.id].rating_model = "score"
+			configs[g.id].refill_model = "A"
 	return configs[g.id]
 
 func ripe(g):
@@ -551,7 +559,7 @@ func left(g):
 	return main_left(g) + points_left(g)
 
 func link_score(length,strength,cfg=Balance.DEFAULTS):
-	return cfg.chain*strength if length>=cfg.min_chain else 0
+	return Balance.line_score(length,strength,cfg)
 
 # В равных условиях остаётся первая клетка в порядке обхода поля.
 func bee_target(field):
@@ -599,16 +607,40 @@ func final_score(g):
 	var flight = bee_flight(g)
 	return flight[-1].total if flight else g.score
 
-func stars(g,score = -1):
+# Бонусы меняют g.moves и g.limit. Счётчик g.turn увеличивается ровно
+# один раз на потраченный ход, включая ход после продолжения.
+func saved_moves(g):
+	return maxi(0,spec(g).moves-g.turn)
+
+func required_savings(g,stars_count):
+	return ceili(spec(g).moves*balance(g).efficiency_percent[stars_count-2]/100.0)
+
+func score_stars(g,points):
+	var count = 0
+	for t in spec(g).thresholds:
+		count += int(points>=t)
+	return count
+
+func efficiency_stars(g):
+	var count = 1
+	for pct in balance(g).efficiency_percent:
+		count += int(100*saved_moves(g)>=pct*spec(g).moves)
+	return count
+
+func stars(g,score = -1,model = ""):
 	if left(g):
 		return 0
 	if score<0:
 		score = final_score(g)
-	var rating = 0
-	for t in spec(g).thresholds:
-		if score>=t:
-			rating += 1
-	return maxi(1,rating)
+	var cfg = balance(g)
+	if not model:
+		model = "score" if classic else cfg.get("rating_model","score")
+	if model=="bonus":
+		score += saved_moves(g)*cfg.saved_bonus
+	var rating = maxi(1,score_stars(g,score))
+	if model=="efficiency":
+		rating = maxi(rating,efficiency_stars(g))
+	return rating
 
 func power(g, path):
 	var total = 0

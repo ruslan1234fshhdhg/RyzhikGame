@@ -311,7 +311,8 @@ func adopt():
 	var first_result = layer(screen,0,0,1080,h)
 	stars_row(first_result,p.stars.get(1,3),297,970,162,true)
 	if p.result:
-		label(first_result,"%d очков   ·   +%d монет" % [p.result.score,p.result.coins],32,1119,1016,80,54,GOLD)
+		label(first_result,"%d очков   ·   +%d монет" % [p.result.score,p.result.coins],32,1114,1016,60,48,GOLD)
+		label(first_result,rating_caption(p.result),32,1170,1016,48,36,CREAM)
 	if h>2100:
 		label(first_result,"Первый букет собран.\nА у малыша появился дом!",50,1205,980,h-1940,75,CREAM,HAND)
 	var page = panel(screen,48,h-721,984,607,"fff6df","ffd292",70,14)
@@ -668,6 +669,22 @@ func react(key):
 		mascot.pivot_offset = Vector2(94,172)
 		mascot.create_tween().tween_property(mascot,"scale",Vector2.ONE,0.31).from(Vector2.ONE*0.83).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+func rating_caption(result):
+	var g = p.last
+	if not g or g.id!=result.id:
+		return "Звёзд за победу · %d" % result.s
+	var by_score = maxi(1,game.score_stars(g,result.score))
+	var reason = "За цель" if result.s==1 else ("За экономию ходов" if result.s>by_score else "За очки")
+	return "%s · запас %d из %d" % [reason,game.saved_moves(g),game.spec(g).moves]
+
+func show_rating(count,animate=false):
+	for n in star_icons.size():
+		var star = star_icons[n]
+		if animate and n<count and star.modulate!=Color.WHITE:
+			star.pivot_offset = Vector2(33,33)
+			star.create_tween().tween_property(star,"scale",Vector2.ONE,0.3).from(Vector2.ONE*1.65)
+		star.modulate = Color.WHITE if n<count else Color("a08773")
+
 func set_score(score,thresholds):
 	score_label.text = str(int(score))
 	var fill = 0.0
@@ -675,13 +692,11 @@ func set_score(score,thresholds):
 	for upper in thresholds:
 		fill += clampf((score-lower)/(upper-lower),0,1)/3.0
 		lower = upper
-	star_fill.size.x = 412*fill
-	for n in 3:
-		if (score>=thresholds[n] or (n==0 and p.result and view=="play")) and star_icons[n].modulate != Color.WHITE:
-			var star = star_icons[n]
-			star.modulate = Color.WHITE
-			star.pivot_offset = Vector2(33,33)
-			star.create_tween().tween_property(star,"scale",Vector2.ONE,0.3).from(Vector2.ONE*1.65)
+	# Шкала показывает очки. Звёзды загораются при прогнозе победы
+	# и при завершении хода, включая награду за экономию ходов.
+	var rating = p.result.s if p.result and view=="play" else 0
+	star_fill.size.x = 412*maxf(fill,rating/3.0)
+	show_rating(rating,true)
 
 func collect_bonus(remaining,score):
 	if points_tween:
@@ -763,6 +778,7 @@ func line_change(path,guide):
 		return
 	var g = p.round
 	forecast_back.hide()
+	show_rating(0)
 	var force = game.power(g,path)
 	bar.size.x = minf(570,570.0*force/game.balance(g).mega)
 	power_label.text = "Сила "+str(force) if path else "Сила"
@@ -792,12 +808,14 @@ func line_change(path,guide):
 	var delta = "Цель %d → %d" % [game.main_left(g),left]
 	if game.spec(g).mode=="score":
 		delta = "%d / %d" % [r.g.score,game.spec(g).target]
-	elif r.new_stars:
+	elif r.new_stars and not r.win:
 		delta += " · Радужных %d" % r.new_stars
 	if guide:
 		summary = "Нажми на радужный бутон" if path.size()==1 else "Веди от лапки к звезде"
 	if r.win:
-		delta = "Победа!  " + delta
+		var rating = game.stars(r.g)
+		show_rating(rating)
+		delta = "Победа! %d зв. · " % rating + delta
 	elif board.lost_win:
 		forecast_back.show()
 		delta = "Была победа!  " + delta

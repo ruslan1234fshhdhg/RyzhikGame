@@ -1,3 +1,30 @@
+# Проверки 0.12.0-dev
+
+Команды выполняются в PowerShell из GodotProject. Нужны установленный Godot 4.8, Python 3.10+ без пакетов и Node для сверки с MVP. Папка builds исключена из Git. Для повторения полного измерения выполняйте команды последовательно. Числа процессов в Python и соответствующих заданиях PowerShell должны совпадать.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/run.ps1 -Compare -Graphics
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/batch_v4.ps1 -Task record -Count 5 -Workers 2
+& C:\Godot\Godot_v4.8-stable_win64_console.exe --headless --quit-after 4 --script tests/pricing_v4.gd -- 2 5
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/batch_v4.ps1 -Task campaign -Count 20 -Workers 5
+python -X utf8 tests/report_v4.py campaign 5 --count 20
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/batch_v4.ps1 -Task refill -Count 100 -Workers 6
+python -X utf8 tests/report_v4.py refill 6
+```
+
+- controls_v4 проверяет две исходные партии, сохранённые пути и полные игры A–D. core_v4 проверяет границы звёзд, продолжения, старые звёзды и рекорды, ограничения очков, независимость цветов и силы, повторяемость и легальность вариантов конца. preview_v4 проводит линии через основную сцену и проверяет прогноз, отмену, итоговую оценку и профиль. В графическом режиме сохраняются rating-preview, rating-victory и rating-map.
+- Два генератора старта V2 и V3 по-прежнему проверяются раздельно. Исторические результаты verify_v2, core_v2, player_turn, preview_v3 и compare_v3 используют очки V3 явно. Тесты текущих правил используют V4. Для сравнения прежних правил в коде выберите `game.rules_v3 = true` до начала партии.
+- В каждой серии origin = 7 000 003 + id + 113 × n, нумерация n с нуля. record сохраняет пути и составляющие цены для 5 начальных полей на уровень. pricing применяет все коэффициенты к этим записям. campaign играет полные партии для 20 полей на уровень и сохраняет дополнительные счётчики чувствительности. refill использует 100 полей на каждый из восьми заказов и 20 потоков на поле.
+- В builds получаются GAMEPLAY_V4.csv, GAMEPLAY_V4_DATA.md, REFILL_V4.csv, REFILL_EXPERIMENTS_V4.md. Копии полного прогона хранятся в docs. Метрики и выводы описаны в [отчёте](GAMEPLAY_V4.md).
+- GAMEPLAY_V4.csv содержит одну строку на заказ, стратегию и формулу. games, wins, moves, remaining, score и shuffles — суммы по партиям. length_max_sum суммирует максимальную длину в каждой партии. one_turn считает победы за ход, only_here и only_A отражают парную разницу. points0…3, eff0…3, bonus0…3 содержат число партий с соответствующим числом звёзд для каждой оценки. Ноль означает поражение.
+- REFILL_V4.csv содержит одну строку на поле, стратегию и вариант. В wins число побед из 20, p — их доля. Средние и стандартные отклонения относятся к одному полю. dry и stalled считаются по ходам, max_dry_mean — среднее максимальной серии по партиям.
+
+Для экспорта используется отдельный процесс.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build-android.ps1 -ApkName Ryzhik-0.12.0-dev.apk
+```
+
 # Проверки 0.11.0-dev
 
 Из корня GodotProject в PowerShell

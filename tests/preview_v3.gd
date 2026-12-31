@@ -17,6 +17,7 @@ func run():
 	app.no_save = true
 	root.add_child(app)
 	app.developer()
+	app.game.rules_v3 = true
 	app.playback = 3
 	app.p.round = PlayerTurn.field(app.game)
 	app.play()

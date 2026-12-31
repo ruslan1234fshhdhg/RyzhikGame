@@ -42,7 +42,7 @@ func thresholds():
 				check(r.g.tiles[16].s==4,"ring2")
 		check(not game.turn(g,[10,11,10]) and not game.turn(g,[10,11]),"invalid")
 	for example in [[8,0,80],[12,1,220],[24,4,700],[24,27,6450],[34,44,14200]]:
-		check(game.link_score(3,example[0])+Game.Balance.bloom_score(example[1],Game.Balance.DEFAULTS)==example[2],example)
+		check(game.link_score(3,example[0],game.balance({"id":2}))+Game.Balance.bloom_score(example[1],game.balance({"id":2}))==example[2],example)
 
 func waves():
 	var g = garden()
@@ -228,6 +228,7 @@ func profiles():
 		check(not player.game.enabled(key),"switch "+key)
 
 func _initialize():
+	game.rules_v3 = true
 	thresholds()
 	waves()
 	gravity()
