@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Поля заданы явно. Адрес клетки = 10 × столбец + ряд.
+const AUTHOR_FILES = {1:"res://levels/authored/1.json",2:"res://levels/authored/2.json",3:"res://levels/authored/3.json"}
 const LEVELS = [
 	{"id":1,"title":"Огонёк в окне","shape":"4567654","moves":10,"mode":"t","target":29,"pots":[],"ice":[],"holes":[],"floor":0,"thresholds":[3427,12974,22102],"difficulty":0},
 	{"id":2,"title":"Для мамы","shape":"6767676","moves":9,"mode":"score","target":10500,"pots":[],"ice":[],"holes":[],"floor":0,"thresholds":[10500,11778,14728],"difficulty":0,"previous_target":5400},

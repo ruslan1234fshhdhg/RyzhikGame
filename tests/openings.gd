@@ -58,6 +58,7 @@ func sample(id,count,base):
 		" initial ",first_min," ",first_max," ",initial_sd," rejected ",rejected)
 
 func _initialize():
+	game.legacy_levels = true
 	var args = OS.get_cmdline_user_args()
 	game.opening_mode = 1 if "v3" in args else 0
 	var count = int(args[0]) if args else 1000

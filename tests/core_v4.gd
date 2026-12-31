@@ -110,6 +110,7 @@ func endpoints():
 			assert(action[0].size() in [raw[0].size(),raw[0].size()-1])
 
 func _initialize():
+	game.legacy_levels = true
 	ratings()
 	prices()
 	refills()

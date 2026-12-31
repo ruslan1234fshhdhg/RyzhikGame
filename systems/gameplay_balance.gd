@@ -109,13 +109,13 @@ static func spawn(game,g,initial,help_color=""):
 	var weights = []
 	for c in cfg.palette:
 		var w = colors.get(c,100)
-		if not initial and w>0:
+		if not initial and w>0 and not g.has("generation"):
 			if game.enabled("pity") and c==help_color:
 				w += cfg.pity_weight
 			elif game.enabled("record") and c==g.get("favored",""):
 				w += cfg.record_weight
 		weights.append(w)
-	var model = "A" if initial else cfg.get("refill_model","A")
+	var model = "A" if initial or g.has("generation") else cfg.get("refill_model","A")
 	if model=="C":
 		if not g.has("absence"):
 			g.absence = {}
@@ -127,7 +127,7 @@ static func spawn(game,g,initial,help_color=""):
 	if model=="C":
 		for c in cfg.palette:
 			g.absence[c] = 0 if c==color_id else g.absence.get(c,0)+1
-	if not initial and game.enabled("adaptive") and g.get("bias","") in cfg.palette:
+	if not initial and not g.has("generation") and game.enabled("adaptive") and g.get("bias","") in cfg.palette:
 		var index = cfg.palette.find(g.bias)
 		if weights[index]>0 and game.roll(g,100)<cfg.bias_percent:
 			color_id = g.bias

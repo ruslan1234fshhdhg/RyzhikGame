@@ -1,6 +1,21 @@
 extends RefCounted
 
-var LEVELS = preload("res://levels/campaign.gd").LEVELS
+const Campaign = preload("res://levels/campaign.gd")
+const LevelData = preload("res://levels/level_data.gd")
+var LEVELS = Campaign.LEVELS
+var legacy_levels = false
+var custom = {}
+var builtins = {}
+
+func install_level(data):
+	var error = LevelData.validate(data)
+	if error:
+		return error
+	custom[data.id] = LevelData.compile_level(data.duplicate(true))
+	layouts.erase(data.id)
+	configs.erase(data.id)
+	return ""
+
 var classic = false
 const SCORE_VERSION = 9
 const ScorePlanner = preload("res://systems/score_planner.gd")
@@ -49,20 +64,38 @@ const TOOLS = ["paw", "water", "line", "sun"]
 var layouts = {}
 
 func spec(g):
+	if custom.has(g.id):
+		return custom[g.id]
+	if not (classic or legacy_levels or rules_v3 or opening_mode==0) and g.id in Campaign.AUTHOR_FILES:
+		if not builtins.has(g.id):
+			var data = LevelData.read(Campaign.AUTHOR_FILES[g.id])
+			var error = LevelData.validate(data)
+			if error or data.id!=g.id:
+				push_error("Уровень %d. %s" % [g.id,error])
+				return LEVELS[g.id-1]
+			var level = LevelData.compile_level(data)
+			if LEVELS[g.id-1].has("previous_target"):
+				level.previous_target = LEVELS[g.id-1].previous_target
+			builtins[g.id] = level
+		return builtins[g.id]
 	return LEVELS[g.id - 1]
 
 func geo(g):
 	var key = g.id
 	if layouts.has(key):
 		return layouts[key]
+	var level = spec(g)
+	layouts[key] = geometry(level.shape,level.get("holes",[]))
+	return layouts[key]
+
+static func geometry(shape,holes=[]):
 	var layout = {"ids": [], "cols": [], "pos": {}, "near": {}, "outer":{}, "y2":{}}
-	var shape = spec(g).shape
 	for c in shape.length():
 		var col = []
 		var height = int(shape[c])
 		for r in height:
 			var i = 10 * c + r
-			if i in spec(g).get("holes",[]):
+			if i in holes:
 				continue
 			col.append(i)
 			layout.ids.append(i)
@@ -82,7 +115,6 @@ func geo(g):
 				layout.near[i].append(j)
 			elif distance==2:
 				layout.outer[i].append(j)
-	layouts[key] = layout
 	return layout
 
 # Двоичный генератор MVP. Порядок обхода клеток влияет на повторы.
@@ -91,6 +123,10 @@ func roll(g, n):
 	return (g.seed * n) >> 32
 
 func flower(g,help_color=""):
+	if g.has("refill_pos") and g.refill_pos*2<g.refill.length():
+		var pair = g.refill.substr(2*g.refill_pos,2)
+		g.refill_pos += 1
+		return LevelData.flower(pair)
 	if classic:
 		return {"c":"tybp"[roll(g,3 if g.id<4 else 4)],"s":1+roll(g,3)}
 	return Balance.spawn(self,g,false,help_color)
@@ -107,6 +143,9 @@ func rainbow_count(length,cfg=Balance.DEFAULTS):
 	return count
 
 func start(id, origin=-1):
+	var level = spec({"id":id})
+	if level.get("generation","")=="AUTHORED":
+		return deal(id,level.refill_seed if origin<0 else origin,level.refill_seed)
 	if origin<0:
 		origin = RandomNumberGenerator.new()
 		origin.randomize()
@@ -146,16 +185,33 @@ func start(id, origin=-1):
 	repair_opening(closest)
 	return closest
 
+func original_lesson(l):
+	return l.id==1 and (not l.has("generation") or (l.generation=="PROCEDURAL" and l.shape=="4567654" and not l.holes and not l.obstacles))
+
 func deal(id, origin, state):
-	var l = LEVELS[id - 1]
+	var l = spec({"id":id})
 	var g = {"id":id, "origin":origin, "seed":state, "moves":l.moves, "score":0,
 		"turn":0, "mega":0, "t":0, "p":0, "b":0, "y":0, "block":{}, "ice":{},
 		"weed":{}, "tiles":{}, "delivered":0, "log":[], "extra":false, "free":false}
 	if not classic:
 		g.campaign = 5
 	var layout = geo(g)
+	var authored = l.get("generation","")=="AUTHORED"
 	for i in layout.ids:
-		g.tiles[i] = flower(g) if classic else Balance.spawn(self,g,true)
+		if authored:
+			if i in l.fixed:
+				g.tiles[i] = l.fixed[i].duplicate()
+		else:
+			g.tiles[i] = flower(g) if classic else Balance.spawn(self,g,true)
+	if l.has("generation"):
+		for i in l.obstacles:
+			var b = l.obstacles[i]
+			match b.kind:
+				"ice","weed": g[b.kind][i] = b.hp
+				"parcel": g.tiles[i] = {"parcel":true}
+				_:
+					g.block[i] = {"hp":b.hp,"c":b.c} if b.kind=="buds" else b.duplicate()
+					g.tiles.erase(i)
 	for i in l.pots:
 		if classic:
 			g.block[i] = {"hp":2 if id >= 10 else 1}
@@ -164,9 +220,9 @@ func deal(id, origin, state):
 			var hp = balance(g)[kind+"_layers"]
 			g.block[i] = {"hp":hp,"kind":kind}
 		g.tiles.erase(i)
-	for i in (l.target if l.mode == "ice" else l.ice):
+	for i in ([] if l.has("generation") else (l.target if l.mode == "ice" else l.ice)):
 		g.ice[i] = (2 if id>=9 else 1) if classic else balance(g).ice_layers
-	match l.mode:
+	match "" if l.has("generation") else l.mode:
 		"weed":
 			for i in l.target:
 				g.weed[i] = 1
@@ -178,7 +234,7 @@ func deal(id, origin, state):
 		"drop":
 			for c in l.target:
 				g.tiles[layout.cols[c][0]] = {"parcel":true}
-	if id == 1:
+	if original_lesson(l):
 		for i in [11,21,32,41,51,42]:
 			g.tiles[i] = {"c":"t", "s":2}
 	if id == 15:
@@ -191,7 +247,14 @@ func deal(id, origin, state):
 				g.tiles[i] = l.fixed[i].duplicate()
 		# Независимый поток пополнения, даже при повторной раздаче.
 		g.opening_seed = g.seed
-		g.seed = (origin ^ 0x9e3779b9) & 0xffffffff
+		if l.get("generation","") in ["AUTHORED","HYBRID"]:
+			g.generation = l.generation
+			g.refill = l.refill
+			g.refill_pos = 0
+			g.seed = l.refill_seed
+			g.tutorial = l.tutorial.duplicate()
+		else:
+			g.seed = (origin ^ 0x9e3779b9) & 0xffffffff
 	return g
 
 func near_obstacle(g,i):
@@ -277,13 +340,15 @@ func opening_metrics(g):
 		"penalty":distance+int(not access)*10+int(mega)*30+int(not paths)*100}
 
 func repair_opening(g):
+	if g.get("generation","")=="AUTHORED":
+		return
 	g.repaired = true
 	var cfg = balance(g)
 	var mode = spec(g).mode
 	var layout = geo(g)
 	if not opening_metrics(g).access:
 		make_triple(g)
-	var keep = [11,21,32,41,51,42] if g.id==1 else []
+	var keep = [11,21,32,41,51,42] if original_lesson(spec(g)) else []
 	keep.append_array(spec(g).get("fixed",{}).keys())
 	for path in options(g):
 		if near_obstacle(g,path[-1]) or (not g.block and not g.ice and not g.weed):
@@ -461,6 +526,8 @@ func weed_target(g):
 # Бонусы повтора и продолжения не меняют уже видимое поле.
 func tune(g):
 	g.bias = ""
+	if g.has("generation"):
+		return
 	if enabled("record") and g.has("record_path"):
 		var counts = {}
 		var most = 0
@@ -706,6 +773,8 @@ func find_paths(g,path,c,minimum,first_only,out):
 				return
 
 func ensure(g):
+	if not g.turn and g.get("generation","")=="AUTHORED":
+		return false
 	if options(g,true) or (not classic and g.tiles.keys().any(func(i): return star_at(g,i) and selectable(g,i))):
 		return false
 	return make_triple(g)
@@ -723,7 +792,7 @@ func make_triple(g):
 		return false
 	# Сначала перестановка целых цветов. Не расходуем поток пополнения.
 	var fixed = spec(g).get("fixed",{}).duplicate() if g.turn==0 else {}
-	if g.turn==0 and g.id==1:
+	if g.turn==0 and original_lesson(spec(g)):
 		for cell in [11,21,32,41,51,42]:
 			fixed[cell] = true
 	var available = []
@@ -817,6 +886,8 @@ func useful_triple(g,c):
 	return false
 
 func pity_color(g,before,tool):
+	if g.has("generation"):
+		return ""
 	var mode = spec(g).mode
 	if not left(g):
 		return ""
@@ -888,6 +959,8 @@ func gravity(g,anchor = -1):
 	var falling = {}
 	var empty = []
 	for col in geo(g).cols:
+		if not col:
+			continue # В редакторе можно убрать весь столбец.
 		var run = []
 		for i in col:
 			if run and i != run[-1]+1:

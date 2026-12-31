@@ -1,0 +1,75 @@
+{
+  "id": 2,
+  "title": "Для мамы",
+  "shape": "6767676",
+  "holes": [],
+  "moves": 9,
+  "mode": "score",
+  "target": 10500,
+  "thresholds": [
+    10500,
+    11778,
+    14728
+  ],
+  "schema": 1,
+  "generation": "AUTHORED",
+  "refill_seed": 1,
+  "refill": "",
+  "obstacles": {},
+  "generator": {},
+  "columns": [
+    "b4y4t4y4b3t3",
+    "t2b4y4y3t3t4b3",
+    "y3b4t3t3b3b4",
+    "t2y3b4y3y4t3y3",
+    "t4t4b4t3b2t3",
+    "y4t3y4b4y4y4t2",
+    "t3y4t4b4b4b5"
+  ],
+  "tutorial": [
+    0,
+    11,
+    21,
+    32,
+    42,
+    53,
+    63,
+    64,
+    65
+  ],
+  "solutions": [
+    [
+      [
+        0,
+        11,
+        21,
+        32,
+        42,
+        53,
+        63,
+        64,
+        65
+      ],
+      [
+        34,
+        43,
+        44,
+        45,
+        56,
+        65,
+        64,
+        54
+      ],
+      [
+        12,
+        22,
+        32,
+        33,
+        23,
+        34,
+        35,
+        24
+      ]
+    ]
+  ]
+}

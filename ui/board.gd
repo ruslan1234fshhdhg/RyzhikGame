@@ -131,9 +131,9 @@ func hint(_full = true, for_score = false):
 	if result or pointer != -2 or not g.moves:
 		return
 	tool = ""
-	lesson = not g.log and g.id in [1,15]
+	lesson = not g.log and (g.get("tutorial",[]) or g.id in [1,15])
 	if lesson:
-		path = [11,21,32,41,51] if g.id == 1 else [1,11,21,31,41,51,61]
+		path = g.get("tutorial",[11,21,32,41,51] if g.id == 1 else [1,11,21,31,41,51,61]).duplicate()
 		if not game.valid(g,path):
 			lesson = false
 	if not lesson:
@@ -343,7 +343,7 @@ func _process(delta):
 		queue_redraw()
 	if not result and not path and not tool and pointer == -2:
 		idle += delta
-		if not g.log and (teach or (g.id in [1,15])):
+		if not g.log and (teach or g.id in [1,15] or g.get("tutorial",[])):
 			if idle > 0.22:
 				hint()
 		elif assisted and idle > g.get("guide_time",4):
@@ -621,7 +621,7 @@ func face(state,i,pos,factor,alpha,opening):
 			draw_string_outline(Kit.BODY,origin,str(b.hp),HORIZONTAL_ALIGNMENT_CENTER,188,font_size,17,Color("44263d",alpha))
 			draw_string(Kit.BODY,origin,str(b.hp),HORIZONTAL_ALIGNMENT_CENTER,188,font_size,tint)
 		else:
-			var key = ["broken","cracked","vase"][b.hp-1] if b.kind=="pots" else b.kind
+			var key = ["broken","cracked","vase"][clampi(b.hp-1,0,2)] if b.kind=="pots" else b.kind
 			icon("rosebud" if i==state.get("rose",-1) else key,pos,181*factor,tint)
 			if b.kind in ["crates","snow"]:
 				for k in b.hp:

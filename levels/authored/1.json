@@ -1,0 +1,69 @@
+{
+  "id": 1,
+  "title": "Огонёк в окне",
+  "shape": "4567654",
+  "holes": [],
+  "moves": 10,
+  "mode": "t",
+  "target": 29,
+  "thresholds": [
+    3427,
+    12974,
+    22102
+  ],
+  "schema": 1,
+  "generation": "AUTHORED",
+  "refill_seed": 23,
+  "refill": "",
+  "obstacles": {},
+  "generator": {},
+  "columns": [
+    "y3b7y4t3",
+    "b3t2y7t4t2",
+    "y2t2b2b3y3y2",
+    "b2y3t2y3b4t3t3",
+    "y3t2t2b1b2y3",
+    "b2t2y7t3y2",
+    "y3b7t4b3"
+  ],
+  "tutorial": [
+    11,
+    21,
+    32,
+    41,
+    51
+  ],
+  "solutions": [
+    [
+      [
+        11,
+        21,
+        32,
+        41,
+        51
+      ],
+      [
+        40,
+        50,
+        51,
+        60,
+        61
+      ],
+      [
+        34,
+        23,
+        22
+      ],
+      [
+        0,
+        11,
+        21,
+        22,
+        33,
+        23,
+        12,
+        1
+      ]
+    ]
+  ]
+}

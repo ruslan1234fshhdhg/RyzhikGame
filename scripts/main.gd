@@ -570,7 +570,7 @@ func tip(g):
 		return "Продолжение с помощью Рыжика. Новые цветы помогут собрать цепочку."
 	if not g.turn and game.enabled("record") and g.has("record_path"):
 		return "Попробуй побить рекорд! Рыжик подготовил цепочку рядом со зрелым цветком."
-	if not g.turn and game.enabled("retry") and g.get("retry_moves",0):
+	if not g.turn and not g.has("generation") and game.enabled("retry") and g.get("retry_moves",0):
 		return "Рыжик усилил цепочку и дал ещё %d хода!" % g.retry_moves
 	if game.enabled("rose") and g.get("rose",-1)>=0 and not g.turn:
 		return "Три удара рядом с розой дадут два супербутона!"
@@ -655,7 +655,7 @@ func play():
 	tools()
 	if not g.moves:
 		dialog("lost")
-	elif not profile.sandbox and not g.id in p.seen and g.id in [2,4,6,7,11,13,15,28,53,76]:
+	elif not profile.sandbox and not g.id in p.seen and g.id in [2,3,4,6,7,11,13,15,28,53,76]:
 		board.teach = true
 		p.seen[g.id] = true
 		save()
@@ -791,7 +791,7 @@ func line_change(path,guide):
 		note.text = INFO[game.TOOLS.find(board.tool)] if board.tool else tip(g)
 		return
 	if guide and board.lesson and path.size()>1:
-		note.text = {1:"Веди за лапкой по красным цветам",2:"Сложи 10 силы для цветения в конце цепочки",4:"Закончи линию на бутоне с числом",6:"Разбей лёд на пути цепочки",7:"Раскрой цветок около горшка",11:"Два попадания растопят сугроб",28:"Соедини цветы под плющом",13:"Освободи путь лентам вниз",15:"Соедини подсолнухи для мегацветения"}.get(g.id,"Веди за лапкой")
+		note.text = {1:"Соедини тюльпаны слева направо.\nСила 10 запустит цепную реакцию.",2:"Проведи по синим цветам до конца.\nСила 37 даст мегацветение!",3:"Закончи линию справа. Сравни прогноз, если начать с другого конца.",4:"Закончи линию на бутоне с числом",6:"Разбей лёд на пути цепочки",7:"Раскрой цветок около горшка",11:"Два попадания растопят сугроб",28:"Соедини цветы под плющом",13:"Освободи путь лентам вниз",15:"Вспомни мегацветение. Выбери конец линии подсолнухов."}.get(g.id,"Веди за лапкой")
 		return
 	var r = game.turn(g,path,"",false)
 	board.preview(r)
@@ -891,6 +891,29 @@ func after_move():
 		tools()
 		react("sad" if p.round.moves<3 else "watch")
 		note.text = last_tip if last_tip else tip(p.round)
+
+func open_editor():
+	if not OS.is_debug_build() or not OS.has_feature("pc") or not profile.sandbox:
+		return null
+	var win = Window.new()
+	win.visible = false
+	win.force_native = true
+	win.title = "Рыжик · Мастерская уровней"
+	win.transient = true
+	win.exclusive = true
+	win.content_scale_size = Vector2i(1280,820)
+	win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	win.initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
+	add_child(win)
+	var studio = preload("res://editor/level_editor.gd").new()
+	win.add_child(studio)
+	win.close_requested.connect(win.queue_free)
+	studio.closed.connect(win.queue_free)
+	var screen = DisplayServer.screen_get_usable_rect(get_window().current_screen).size
+	var ratio = minf(1.0,minf(screen.x/1280.0,(screen.y-60)/820.0))
+	win.popup_centered(Vector2i(Vector2(1280,820)*ratio))
+	return studio
 
 func developer():
 	if not OS.is_debug_build():

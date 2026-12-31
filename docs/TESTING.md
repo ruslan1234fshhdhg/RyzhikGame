@@ -1,3 +1,18 @@
+# Проверки 0.13.0-dev
+
+Из GodotProject выполните общую проверку и отдельный поиск вариантов. Для первого прогона создайте папку builds, если её ещё нет.
+
+~~~powershell
+New-Item -ItemType Directory -Force builds | Out-Null
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/run.ps1 -Compare -Graphics
+& C:\Godot\Godot_v4.8-stable_win64_console.exe --headless --quit-after 4 --script tests/routes_v5.gd -- 40
+~~~
+
+- tests/authored_v5.gd проверяет 11 ходов, обратные направления, RNG, очередь, сохранения, режимы, преграды и повторяет 283 уникальных победных пути из [архива](v5/winning-v5.json).
+- tests/legacy_v5.gd сверяет уровни 4–100 с tests/levels4-100-v4.json. Эталон снят на 6942a26 до изменений в игровой логике. Для его независимого получения в отдельной копии V4 поместите туда скрипт и запустите его с аргументом `-- baseline`. Он запишет builds/levels4-100.json.
+- tests/editor_v5.gd проверяет редактор, кнопки мыши, копию, правки, историю, временный JSON, геометрию, тестирование и просмотр волн. tests/screens_v5.gd проверяет окно из панели, изоляцию профиля и реальные жесты на обычном игровом экране. Снимки появляются в builds/v5-*.png.
+- tests/routes_v5.gd создаёт builds/routes-v5.json и builds/winning-v5.json. Для сопоставления с [отчётом](GAMEPLAY_V5.md) сравнивайте разобранные данные JSON. Форматирование архивных файлов адаптировано для просмотра изменений в Git.
+
 # Проверки 0.12.0-dev
 
 Команды выполняются в PowerShell из GodotProject. Нужны установленный Godot 4.8, Python 3.10+ без пакетов и Node для сверки с MVP. Папка builds исключена из Git. Для повторения полного измерения выполняйте команды последовательно. Числа процессов в Python и соответствующих заданиях PowerShell должны совпадать.

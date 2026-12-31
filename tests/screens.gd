@@ -138,6 +138,7 @@ func run():
 	app.dialog("mission")
 	app.popup.score_reveal()
 	await capture("score_hint")
+	app.game.legacy_levels = true # Старая демонстрация рекорда и пчёл.
 	app.test_level(2,742)
 	app.p.round.score = app.game.spec(app.p.round).target-1
 	app.p.round.moves = 5

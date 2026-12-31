@@ -39,6 +39,7 @@ func compare_control(id,origin,paths):
 			assert([g.score,g.turn,game.stars(g)]==([8506,4,3] if id==1 else [10732,6,2]))
 
 func _initialize():
+	game.legacy_levels = true
 	game.rules_v3 = true
 	var first = control(1,7000908,[11,6,16,7],8720)
 	var second = control(2,7006559,[7,14,7],11480)

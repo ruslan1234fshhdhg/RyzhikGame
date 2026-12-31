@@ -202,6 +202,7 @@ func check_wonders():
 	assert(game.turn(rose,suggestion))
 
 func check_math():
+	game.legacy_levels = true # Синтетические поля и повторы V4.
 	var g = game.start(2,5297)
 	var row = [10,11,12]
 	for i in g.tiles:
@@ -295,6 +296,7 @@ func check_math():
 		var snapshot = g.duplicate(true)
 		var points_path = game.score_hint(g)
 		assert(game.turn(g,points_path) and g==snapshot)
+	game.legacy_levels = false
 	print("PASS bloom math, previews, rewards, saves")
 
 func check_skill():
@@ -439,6 +441,7 @@ func check_rng():
 
 func check_session():
 	var tester = Profile.new()
+	tester.game.legacy_levels = true # Сценарий помощи для прежнего процедурного рекорда.
 	tester.game.profile_name = game.Balance.FULL
 	var state = tester.p
 	assert(not tester.rewarded_available())

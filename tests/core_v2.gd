@@ -126,6 +126,7 @@ func gravity():
 	game.settle(g)
 	check(g.tiles[12].s==6 and g.tiles[13].s<=3,"frozen")
 	var custom = Game.new()
+	custom.legacy_levels = true
 	custom.LEVELS = game.LEVELS.duplicate(true)
 	var spec = custom.LEVELS[1]
 	spec.shape = "676767676"

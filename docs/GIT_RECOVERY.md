@@ -1,3 +1,7 @@
+# Исходная точка V5
+
+Ветка `gameplay-core-v5` начата от `6942a26a9f95630f05785f0d0c1d551212678053`. Версия 0.12.0-dev сохранена в ветке `gameplay-core-v4` и локальном теге `backup/pre-gameplay-core-v5-20261231`. Для проверки выполните `git rev-parse backup/pre-gameplay-core-v5-20261231`. В тестах можно включить `game.legacy_levels = true` перед началом партии, чтобы воспроизвести старые старты.
+
 # Исходная точка V4
 
 Ветка `gameplay-core-v4` начата от `a34124934e0e697aec1325eb4b109c4fc0150261`. Точка возврата хранится в локальном теге `backup/pre-gameplay-core-v4-20261231` и в ветке `gameplay-core-v3`. Проверить тег можно через `git show --stat backup/pre-gameplay-core-v4-20261231`. Для проверки прежних правил в текущем коде предусмотрено `game.rules_v3 = true`.

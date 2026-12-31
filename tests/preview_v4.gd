@@ -18,6 +18,8 @@ func run():
 	app.no_save = true
 	root.add_child(app)
 	app.developer()
+	app.game.legacy_levels = true
+	game.legacy_levels = true
 	app.playback = 3
 	app.p.stars.clear()
 	for id in [1,2]:

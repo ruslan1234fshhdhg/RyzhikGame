@@ -81,6 +81,7 @@ func campaign():
 	print("PASS v3 100 levels, changed ",changed)
 
 func _initialize():
+	game.legacy_levels = true
 	shapes()
 	campaign()
 	quit()

@@ -227,9 +227,9 @@ func begin(id, origin = -1, starters = []):
 	if gifts:
 		game.plant(g,gifts)
 		g.spawned = gifts
-	if g.retry_moves and game.enabled("boost"):
+	if not g.has("generation") and g.retry_moves and game.enabled("boost"):
 		game.prime_retry(g)
-	if record_help(id) and game.enabled("boost"):
+	if not g.has("generation") and record_help(id) and game.enabled("boost"):
 		game.prepare_record(g)
 	return true
 

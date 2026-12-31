@@ -104,6 +104,7 @@ func match_game(start,policy,model):
 	return [g.score,g.moves,g.turn,shuffles,longest]+stars
 
 func _initialize():
+	game.legacy_levels = true
 	var args = OS.get_cmdline_user_args()
 	var out = FileAccess.open("res://builds/"+args[3]+".jsonl",FileAccess.WRITE)
 	for id in range(int(args[1]),101,int(args[2])):
