@@ -9,6 +9,7 @@ const FIRST = [[10,4,590],[37,14,2722],[19,8,1348]]
 
 func control(id):
 	var game = Game.new()
+	game.use_v6 = false
 	var d = Data.read(Game.Campaign.AUTHOR_FILES[id])
 	assert(Data.validate(d)=="")
 	var g = game.start(id,731)
@@ -49,6 +50,7 @@ func roundtrip(p):
 
 func saves():
 	var p = Profile.new()
+	p.game.use_v6 = false
 	var d = Data.read(Game.Campaign.AUTHOR_FILES[1])
 	d.refill = "t2y7b4".repeat(5)
 	assert(not p.game.install_level(d) and p.begin(1,883))
@@ -81,6 +83,7 @@ func saves():
 
 func independent_refill():
 	var game = Game.new()
+	game.use_v6 = false
 	game.profile_name = "FULL"
 	var g = game.start(2,900)
 	var alternate = g.duplicate(true)
@@ -91,6 +94,7 @@ func independent_refill():
 	for k in 100:
 		assert(game.flower(g)==game.flower(alternate,"y") and alternate.seed==g.seed)
 	var p = Profile.new()
+	p.game.use_v6 = false
 	p.game.profile_name = "FULL"
 	p.p.stars[2] = 1
 	p.p.stars[1] = 1
@@ -100,6 +104,7 @@ func independent_refill():
 
 func check_modes():
 	var game = Game.new()
+	game.use_v6 = false
 	var d = Data.read(Game.Campaign.AUTHOR_FILES[1])
 	d.columns[0] = "..b7y4t3"
 	assert(Data.validate(d))
@@ -140,6 +145,7 @@ func check_modes():
 
 func replay_routes():
 	var game = Game.new()
+	game.use_v6 = false
 	var rows = Data.read("res://docs/v5/winning-v5.json")
 	for id in [1,2,3]:
 		var routes = {}

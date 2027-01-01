@@ -4,6 +4,14 @@ const Campaign = preload("res://levels/campaign.gd")
 const LevelData = preload("res://levels/level_data.gd")
 var LEVELS = Campaign.LEVELS
 var legacy_levels = false
+var use_v6 = true
+const Bouquet = preload("res://systems/sun_bouquet.gd")
+const V6_THRESHOLDS = {1:[3427,7500,9800],2:[10500,11400,13000],3:[4187,9200,12000]}
+var v6_configs = {}
+
+func thresholds(g):
+	return V6_THRESHOLDS[g.id] if g.get("v6",false) else spec(g).thresholds
+
 var custom = {}
 var builtins = {}
 
@@ -47,6 +55,13 @@ func enabled(key):
 	return modifiers.get(key,profile_name==Balance.FULL)
 
 func balance(g):
+	if g.get("v6",false):
+		if not v6_configs.has(g.id):
+			var cfg = Balance.settings(spec(g))
+			Balance.cascade_curve(cfg,"C")
+			cfg.rating_model = "bouquet"
+			v6_configs[g.id] = cfg
+		return v6_configs[g.id]
 	if not configs.has(g.id):
 		configs[g.id] = Balance.settings(spec(g))
 		if rules_v3:
@@ -143,6 +158,13 @@ func rainbow_count(length,cfg=Balance.DEFAULTS):
 	return count
 
 func start(id, origin=-1):
+	var initial = opening(id,origin)
+	if use_v6 and id in V6_THRESHOLDS and id not in custom and not (legacy_levels or rules_v3 or classic or opening_mode==0):
+		initial.v6 = true
+		initial.combo = 0
+	return initial
+
+func opening(id,origin):
 	var level = spec({"id":id})
 	if level.get("generation","")=="AUTHORED":
 		return deal(id,level.refill_seed if origin<0 else origin,level.refill_seed)
@@ -651,7 +673,12 @@ func bee_target(field):
 			best = i
 	return best
 
+func victory_flowers(g,animate=false):
+	return Bouquet.collect(self,g,animate) if g.get("v6",false) else bee_flight(g,animate)
+
 func bee_flight(g, animate = false):
+	if g.get("v6",false):
+		return []
 	var flight = []
 	if classic or not enabled("bees") or not g.moves or left(g):
 		return flight
@@ -671,7 +698,7 @@ func bee_flight(g, animate = false):
 func final_score(g):
 	if classic:
 		return g.score+500*g.moves
-	var flight = bee_flight(g)
+	var flight = victory_flowers(g)
 	return flight[-1].total if flight else g.score
 
 # Бонусы меняют g.moves и g.limit. Счётчик g.turn увеличивается ровно
@@ -684,7 +711,7 @@ func required_savings(g,stars_count):
 
 func score_stars(g,points):
 	var count = 0
-	for t in spec(g).thresholds:
+	for t in thresholds(g):
 		count += int(points>=t)
 	return count
 
@@ -702,12 +729,26 @@ func stars(g,score = -1,model = ""):
 	var cfg = balance(g)
 	if not model:
 		model = "score" if classic else cfg.get("rating_model","score")
+	if g.get("v6",false):
+		score = mini(score,g.get("rating_limit",score))
 	if model=="bonus":
 		score += saved_moves(g)*cfg.saved_bonus
 	var rating = maxi(1,score_stars(g,score))
 	if model=="efficiency":
 		rating = maxi(rating,efficiency_stars(g))
+	if model=="bouquet" and g.combo>=20 and saved_moves(g)>=required_savings(g,2):
+		rating = 3
 	return rating
+
+func star_reason(g,score):
+	if left(g):
+		return "Цель не выполнена"
+	var count = stars(g,score)
+	if count==1:
+		return "За цель"
+	if count<=score_stars(g,mini(score,g.get("rating_limit",score))):
+		return "За очки"
+	return "За комбинацию и запас" if g.get("v6",false) else "За экономию ходов"
 
 func power(g, path):
 	var total = 0
@@ -1014,7 +1055,13 @@ func turn(before, path, tool = "", detailed=true):
 			return null
 	elif not (path.size()==1 and selectable(before,tip) and star_at(before,tip)) and not valid(before,path):
 		return null
-	return BloomMove.new().resolve(self,before,path,tool,detailed)
+	var r = BloomMove.new().resolve(self,before,path,tool,detailed)
+	if before.get("v6",false):
+		if before.turn>=spec(before).moves:
+			r.g.rating_limit = before.get("rating_limit",before.score)
+		elif not tool and path.size()>=8:
+			r.g.combo = maxi(before.combo,r.blooms)
+	return r
 
 # Подсказка учитывает конец пути и проверяет результат нескольких разных ходов.
 func hint(g, return_move = false):

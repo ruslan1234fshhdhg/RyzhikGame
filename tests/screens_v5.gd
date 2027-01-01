@@ -12,6 +12,7 @@ func capture(title,count):
 func run():
 	var app = load("res://scenes/main.tscn").instantiate()
 	app.no_save = true
+	app.game.use_v6 = false
 	root.add_child(app)
 	assert(app.open_editor()==null)
 	var original = app.p.duplicate(true)

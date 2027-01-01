@@ -4,6 +4,9 @@ const Kit = preload("res://ui/kit.gd")
 signal changed(path, guide)
 signal submitted(path)
 signal finished
+signal scored(value)
+var feedback = preload("res://ui/bloom_feedback.gd").new()
+var skip_requested = false
 signal bonus(remaining,score)
 signal bloom
 signal tone(notes)
@@ -58,6 +61,7 @@ var winning_lengths = []
 var lost_win = false
 
 func clear_forecast():
+	feedback.reset()
 	forecast.clear()
 	winning_lengths.clear()
 	lost_win = false
@@ -70,6 +74,8 @@ func preview(r):
 	if not path or guide:
 		clear_forecast()
 		return
+	if g.get("v6",false):
+		feedback.predict(self,r)
 	while winning_lengths and winning_lengths.back()>=path.size():
 		winning_lengths.pop_back()
 	if not r:
@@ -231,6 +237,10 @@ func animate(r,tip):
 		buzz(50 if r.mega else 32,0.78)
 
 	result = r
+	skip_requested = false
+	if g.get("v6",false):
+		wave_gap = 0.26 if r.depth<=6 else 0.19
+		feedback.running = r.link_points
 	step_index = -1
 	wave_index = -1
 	pre_at = 0.20 if r.pre.has("board") else 0.0
@@ -264,15 +274,16 @@ func animate(r,tip):
 			if not starts.has(i):
 				starts[i] = wave_times[n] + minf(0.13,point(i).distance_to(point(tip))*0.00015)
 			if not relaxed:
-				burst(point(i),6,0.92,Color(["ff9faf","ffeb74","88ebff","ffa5f2"][i%4]),starts[i])
+				burst(point(i),3 if g.get("v6",false) else 6,0.92,Color(["ff9faf","ffeb74","88ebff","ffa5f2"][i%4]),starts[i])
 	for i in r.affected:
 		if (i in g.block and not i in r.g.block) or (i in g.ice and not i in r.g.ice) or (i in g.weed and not i in r.g.weed):
 			starts[i] = starts.get(i,0.0)
 			burst(point(i),7,0.65,Color("c4f6ff") if i in g.ice else Color("ffb778"),starts[i])
-	burst(point(tip),68 if r.mega else 24,1.9 if r.mega else 1.0,Color("ffe07b"))
+	if not g.get("v6",false):
+		burst(point(tip),68 if r.mega else 24,1.9 if r.mega else 1.0,Color("ffe07b"))
 	fall_at = pre_end + r.waves.size()*wave_gap + paw_times.size()*PAW_GAP + (0.55 if r.mega else 0.41)
 	finish_at = fall_at + 0.43
-	if r.win and r.g.moves:
+	if r.win and (r.g.moves or g.get("v6",false)):
 		targets = r.get("flight",[])
 	bloom.emit()
 	queue_redraw()
@@ -294,12 +305,16 @@ func next_wave():
 	else:
 		time = finish_at+targets.size()*bonus_delay()+1
 
+func skip_bouquet():
+	if result and g.get("v6",false) and targets:
+		skip_requested = true
+
 func _process(delta):
 	if not g or paused:
 		return
 	elapsed += delta
 	if result:
-		if diagnostics and playback==3:
+		if skip_requested or (diagnostics and playback==3):
 			time = finish_at+targets.size()*bonus_delay()+1
 		elif diagnostics and playback==2:
 			if step_index<0:
@@ -308,15 +323,22 @@ func _process(delta):
 			time += delta*(0.25 if diagnostics and playback==1 else (2.5 if relaxed else 1.0))
 		while wave_index+1<result.events.size() and time>=wave_times[result.events[wave_index+1].visual]:
 			wave_index += 1
+			if g.get("v6",false):
+				feedback.running += result.events[wave_index].points
+				if not skip_requested:
+					scored.emit(g.score+feedback.running)
 		if shaken:
 			position = rest + Vector2(sin(time*91),sin(time*127))*maxf(0,1-time/0.32)*(12 if result.mega else 6)
 			if time>=0.32:
 				position = rest
 				shaken = false
 		while played_waves<wave_times.size() and time>=wave_times[played_waves]:
-			tone.emit(played_waves+2)
+			if not skip_requested:
+				tone.emit(played_waves+2)
 			played_waves += 1
 		if time >= finish_at:
+			if g.get("v6",false) and not bonus_count:
+				scored.emit(result.g.score)
 			if targets and bonus_count < targets.size():
 				var count = mini(targets.size(),1+floori((time-finish_at)/bonus_delay()))
 				while bonus_count < count:
@@ -326,7 +348,8 @@ func _process(delta):
 					var at = finish_at+bonus_count*bonus_delay()
 					for n in event.waves.size():
 						for cell in event.waves[n]:
-							burst(point(cell),6 if n==0 else 3,0.75,Color("ffde54"),at+0.11+0.06*n)
+							if not skip_requested:
+								burst(point(cell),6 if n==0 else 3,0.75,Color("ffde54"),at+0.11+0.06*n)
 					bonus_count += 1
 				bonus.emit(targets.size()-bonus_count,targets[bonus_count-1].total)
 			if targets and time < finish_at + bonus_delay()*(targets.size()-1)+0.72:
@@ -446,7 +469,12 @@ func _draw():
 		icon("paw",pos+Vector2(10,60),98,Color("fff6df"))
 	if result:
 		effects()
-	if diagnostics:
+	if g.get("v6",false):
+		if result:
+			feedback.animation(self)
+		elif path and not guide:
+			feedback.selection(self)
+	if diagnostics and not (g.get("v6",false) and (result or (path and not guide))):
 		var info = "Seed %s   S %d   Волна %s   %s" % [g.origin,game.power(g,path) if path else (result.force if result else 0),str(wave_index) if wave_index>=0 else "–",game.profile_name]
 		# Диагностика занимает зазор под HUD, не закрывая верхние клетки.
 		var top = (346.0-rest.y if result else 346.0-position.y)/scale.y
@@ -472,7 +500,7 @@ func tile(state,i,falling,pulse):
 		factor = (1.05 if guide else 1.12)+0.04*pulse
 		if i == highlight:
 			factor += 0.16*maxf(0,1-(elapsed-highlight_at)*5)
-	elif lesson or (tool=="sun" and i not in state.ice):
+	elif (path and not guide and g.get("v6",false)) or lesson or (tool=="sun" and i not in state.ice):
 		alpha = 0.44
 	var initial = result and not falling and time>=pre_at and time<pre_end
 	if initial and i in result.pre.falling:
@@ -549,7 +577,7 @@ func effects():
 		if not relaxed:
 			icon("happy",jump-Vector2(65,64),215,tint)
 		icon("pad",jump,135,tint)
-	if bonus_count and targets and not relaxed:
+	if bonus_count and targets and not relaxed and not g.get("v6",false):
 		for n in range(maxi(0,bonus_count-6),bonus_count):
 			var t = (time-finish_at-n*bonus_delay())/0.42
 			if t>=0 and t<1:
@@ -589,7 +617,7 @@ func effects():
 		else:
 			draw_circle(pos,34,Color(1,0.95,0.4,(1-t)*0.3))
 			icon("spark",pos,52,tint)
-	if (result.blooms or result.activated) and time<0.65 and not relaxed:
+	if (result.blooms or result.activated) and time<0.65 and not relaxed and not g.get("v6",false):
 		var t = time/0.65
 		var center = point(tip_id)
 		for k in (22 if result.mega else 12):

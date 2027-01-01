@@ -83,6 +83,7 @@ func check_level(id,count):
 	print("LEVEL ",id," wins ",row.total," three ",row.perfect," other ",row.other)
 
 func _initialize():
+	game.use_v6 = false
 	var args = OS.get_cmdline_user_args()
 	var count = int(args[0]) if args else 40
 	for id in [1,2,3]:

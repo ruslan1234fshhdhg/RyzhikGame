@@ -231,6 +231,8 @@ func begin(id, origin = -1, starters = []):
 		game.prime_retry(g)
 	if not g.has("generation") and record_help(id) and game.enabled("boost"):
 		game.prepare_record(g)
+	if capture_moves and OS.is_debug_build():
+		p.journal = Journal.begin(game,g,sandbox)
 	return true
 
 func lose(ms = now()):
@@ -240,6 +242,8 @@ func lose(ms = now()):
 	if p.round.moves==0 and p.round.turn>0 and game.left(p.round):
 		var id = p.round.id
 		p.losses[id] = mini(5,p.losses.get(id,0)+1)
+	if p.has("journal"):
+		p.journal.status = "lost" if not p.round.moves else "abandoned"
 	session.close_round(p,game,p.round,false)
 	p.last = p.round
 	p.round = null
@@ -256,7 +260,7 @@ func win(animation = null):
 		return null
 	var id = g.id
 	p.losses.erase(id)
-	var flight = game.bee_flight(g,animation!=null)
+	var flight = game.victory_flowers(g,animation!=null)
 	if animation!=null:
 		animation.flight = flight
 	var score = flight[-1].total if flight else g.score
@@ -297,10 +301,17 @@ func win(animation = null):
 	p.last = g
 	p.round = null
 	p.result = {"id":id,"s":s,"coins":coins,"score":score,"up":up,"first":first,"moves":g.moves,"bee_points":score-g.score,"doubled":false,"record":record,"counted":counted,"saved":saved,"guest":guest}
+	if g.get("v6",false):
+		p.result.bee_points = 0
+		p.result.bouquet = score-g.score
+		p.result.rays = flight.size()
+	if p.has("journal") and p.journal.level==id:
+		Journal.finish(game,p.journal,g,p.result,flight)
 	return p.result
 
 var last_report = {}
 var capture_moves = false
+const Journal = preload("res://systems/round_journal.gd")
 
 func move(path, tool = ""):
 	if not p.round:
@@ -318,6 +329,10 @@ func move(path, tool = ""):
 		p.stock[idx] -= 1
 	elif infinite_moves and game.enabled("moves"):
 		r.g.moves += 1
+	if OS.is_debug_build() and capture_moves:
+		if not p.has("journal") or p.journal.level!=p.round.id:
+			p.journal = Journal.begin(game,p.round,sandbox)
+		Journal.append(game,p.journal,p.round,path,tool,r)
 	r.g.peak = maxi(r.g.get("peak",0),r.depth)
 	p.round = r.g
 	if game.enabled("moves") and not r.win and not r.g.moves and not r.g.extra:

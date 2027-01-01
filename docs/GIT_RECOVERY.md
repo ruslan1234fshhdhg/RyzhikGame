@@ -1,3 +1,7 @@
+# Исходная точка V6
+
+База 0.13.0-dev находится в gameplay-core-v5 и теге `backup/pre-gameplay-core-v6-20270102`. Команда `git rev-parse backup/pre-gameplay-core-v6-20270102` должна вернуть `3d280516b588debec62fc9573aff3ca2bdbefc57`. Для сравнения в самой игре включите V5 в панели разработчика.
+
 # Исходная точка V5
 
 Ветка `gameplay-core-v5` начата от `6942a26a9f95630f05785f0d0c1d551212678053`. Версия 0.12.0-dev сохранена в ветке `gameplay-core-v4` и локальном теге `backup/pre-gameplay-core-v5-20261231`. Для проверки выполните `git rev-parse backup/pre-gameplay-core-v5-20261231`. В тестах можно включить `game.legacy_levels = true` перед началом партии, чтобы воспроизвести старые старты.

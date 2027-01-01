@@ -1,0 +1,157 @@
+{
+  "base_moves": 10,
+  "build": "0.14.0-dev",
+  "final_flowers": [
+    [
+      3,
+      280
+    ],
+    [
+      25,
+      280
+    ],
+    [
+      14,
+      300
+    ],
+    [
+      36,
+      280
+    ],
+    [
+      45,
+      320
+    ],
+    [
+      54,
+      280
+    ]
+  ],
+  "final_points": 1740,
+  "first_turn": 0,
+  "gestures": [
+    {
+      "blooms": 4,
+      "cascade": 460,
+      "goal_after": 23,
+      "goal_before": 29,
+      "length": 5,
+      "link": 130,
+      "moves_left": 9,
+      "path": [
+        11,
+        21,
+        32,
+        41,
+        51
+      ],
+      "points": 590,
+      "queue_after": 0,
+      "queue_before": 0,
+      "score": 590,
+      "seed_after": 1009063463,
+      "seed_before": 23,
+      "strength": 10,
+      "tool": "",
+      "waves": 3
+    },
+    {
+      "blooms": 9,
+      "cascade": 1260,
+      "goal_after": 16,
+      "goal_before": 23,
+      "length": 5,
+      "link": 162,
+      "moves_left": 8,
+      "path": [
+        40,
+        50,
+        51,
+        60,
+        61
+      ],
+      "points": 1422,
+      "queue_after": 0,
+      "queue_before": 0,
+      "score": 2012,
+      "seed_after": 2348552521,
+      "seed_before": 1009063463,
+      "strength": 12,
+      "tool": "",
+      "waves": 6
+    },
+    {
+      "blooms": 22,
+      "cascade": 4198,
+      "goal_after": 9,
+      "goal_before": 16,
+      "length": 3,
+      "link": 132,
+      "moves_left": 7,
+      "path": [
+        34,
+        23,
+        22
+      ],
+      "points": 4330,
+      "queue_after": 0,
+      "queue_before": 0,
+      "score": 6342,
+      "seed_after": 622476537,
+      "seed_before": 2348552521,
+      "strength": 12,
+      "tool": "",
+      "waves": 7
+    },
+    {
+      "blooms": 21,
+      "cascade": 3936,
+      "goal_after": 0,
+      "goal_before": 9,
+      "length": 8,
+      "link": 300,
+      "moves_left": 6,
+      "path": [
+        0,
+        11,
+        21,
+        22,
+        33,
+        23,
+        12,
+        1
+      ],
+      "points": 4236,
+      "queue_after": 0,
+      "queue_before": 0,
+      "score": 10578,
+      "seed_after": 2071555839,
+      "seed_before": 622476537,
+      "strength": 15,
+      "tool": "",
+      "waves": 14
+    }
+  ],
+  "goal": "t",
+  "level": 1,
+  "mechanics": "V6",
+  "modifiers": {},
+  "moves": 10,
+  "origin": 7025,
+  "profile": "PURE_GAMEPLAY",
+  "rating_score": 12318,
+  "sandbox": false,
+  "saved_moves": 6,
+  "schema": 1,
+  "score": 12318,
+  "score_before_final": 10578,
+  "seed": 23,
+  "star_reason": "За очки",
+  "stars": 3,
+  "status": "won",
+  "thresholds": [
+    3427,
+    7500,
+    9800
+  ]
+}

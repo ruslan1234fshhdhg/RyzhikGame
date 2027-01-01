@@ -23,6 +23,7 @@ try {
     Invoke-RyzhikTest 'preview_v3' @('--headless','--fixed-fps','30','--quit-after','300','--script','tests/preview_v3.gd') 'PASS drag A B A'
     Invoke-RyzhikTest 'controls_v4' @('--headless','--quit-after','4','--script','tests/controls_v4.gd') 'PASS controls V3 V4'
     Invoke-RyzhikTest 'core_v4' @('--headless','--quit-after','4','--script','tests/core_v4.gd') 'PASS v4 ratings'
+    Invoke-RyzhikTest 'core_v6' @('--headless','--quit-after','4','--script','tests/core_v6.gd') 'PASS V6 core'
     Invoke-RyzhikTest 'authored_v5' @('--headless','--quit-after','4','--script','tests/authored_v5.gd') 'PASS V5 authored saves and modes'
     Invoke-RyzhikTest 'editor_v5' @('--headless','--resolution','1280x820','--quit-after','80','--script','tests/editor_v5.gd') 'PASS editor V5'
     Invoke-RyzhikTest 'legacy_v5' @('--headless','--quit-after','4','--script','tests/legacy_v5.gd') 'PASS V4 comparison'
@@ -98,6 +99,7 @@ try {
     Invoke-RyzhikTest 'scenes' (@('--headless') + $scenes) 'PASS all 100 levels'
     if ($Graphics) {
         Invoke-RyzhikTest 'workshop_v5' @('--resolution','1280x820','--audio-driver','Dummy','--fixed-fps','30','--quit-after','120','--script','tests/editor_v5.gd') 'PASS editor V5'
+        Invoke-RyzhikTest 'screens_v6' @('--resolution','540x960','--audio-driver','Dummy','--fixed-fps','30','--quit-after','2000','--script','tests/screens_v6.gd') 'PASS V6 switch, skip and scenes'
         Invoke-RyzhikTest 'screens_v5' @('--resolution','540x960','--audio-driver','Dummy','--fixed-fps','30','--quit-after','2200','--script','tests/screens_v5.gd') 'PASS V5 windows'
         Invoke-RyzhikTest 'forecast' @('--resolution','405x720','--audio-driver','Dummy','--fixed-fps','30','--quit-after','300','--script','tests/preview_v3.gd') 'PASS drag A B A'
         Invoke-RyzhikTest 'rating_v4' @('--resolution','405x720','--audio-driver','Dummy','--fixed-fps','30','--quit-after','500','--script','tests/preview_v4.gd') 'PASS V4 preview'

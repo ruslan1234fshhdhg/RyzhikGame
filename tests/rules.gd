@@ -111,6 +111,7 @@ func run():
 	assert(pay.finish(p,true))
 	pay.request(p,5)
 	assert(not pay.finish(p,true))
+	game.use_v6 = false # Снимок V5 перед миграцией и старый финал с пчёлами.
 	profile.begin(2,440)
 	profile.move([2],"paw")
 	assert(p.stock[0]==2)

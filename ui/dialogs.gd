@@ -143,8 +143,14 @@ func build():
 				text_line("За 7, 10 и 14 звеньев получишь 1, 2 и 3 радужных бутона.",148,37)
 			text_line("От 10 силы соседи получат +3. От 37 первый круг получит +6, второй +3.",140,37)
 			text_line(app.TIPS.get(app.game.spec(p.round).mode,"Сила складывается на последнем цветке."),136,37)
-			var ts = app.game.spec(p.round).thresholds
-			text_line("За победу даётся одна звезда. Больше можно получить за очки или за экономию ходов.",164,37)
+			var ts = app.game.thresholds(p.round)
+			if p.round.get("v6",false):
+				text_line("Победа даёт звезду. Каждый сбережённый базовый ход раскрывает цветок в солнечном букете.",212,37)
+				text_line("За цветок — 100 очков, ещё 20 за единицу силы и 40 за каждого соседа в букете.",174,37)
+				text_line("Три звезды также даст линия от 8 цветов с 20 раскрытиями за ход, если в конце останется хотя бы %d базовых хода." % app.game.required_savings(p.round,2),249,37)
+				text_line("Очки после базовых ходов не повышают оценку.",120,37)
+			else:
+				text_line("За победу даётся одна звезда. Больше можно получить за очки или за экономию ходов.",164,37)
 			if app.game.balance(p.round).get("rating_model","score")=="efficiency":
 				text_line("Считаются только %d базовых ходов. Дополнительные ходы не увеличивают запас." % app.game.spec(p.round).moves,156,37)
 				text_line("2 звезды · %d очк. или запас от %d\n3 звезды · %d очк. или запас от %d" % [ts[1],app.game.required_savings(p.round,2),ts[2],app.game.required_savings(p.round,3)],130,37)
@@ -215,6 +221,8 @@ func build():
 			action("Как играть",go("help"),"paper",false,"hint")
 			action("Отчёт о проблеме",go("report"),"paper",false,"mail")
 			if OS.is_debug_build():
+				if p.get("journal",{}):
+					action("Экспорт партии · JSON",export_journal,"mint",false,"share")
 				action("Панель разработчика  ·  F10",app.developer,"paper")
 			if profile.sandbox:
 				action("Вернуться в свой профиль",app.leave_test)
@@ -225,7 +233,7 @@ func build():
 			text_line("Соедини от трёх соседних цветов одного вида. Веди обратно, чтобы убрать звено. Отпусти за полем для отмены.",248)
 			text_line("Сила складывается на последнем цветке. До 10 он растёт. От 10 зацветает и даёт соседям +3. От 37 даёт +6 рядом и +3 через клетку.",301)
 			text_line("Для победы выполни цель справа вверху. Нажми на неё, чтобы узнать подробности. У большого бутона закончи цепочку на самом бутоне его цвета или вызови цветение рядом.",255)
-			text_line("За силу и длинные линии даются очки. Раскрытия приносят от 100 до 200 очков каждое.",266)
+			text_line("За силу и длинные линии даются очки. В V6 цена раскрытия растёт от 100 до 310 очков. В V5 — от 100 до 200.",266)
 			text_line("Очки нужны для победы в заказах с медалью. В остальных они определяют звёзды.",200)
 			action("Понятно",app.dismiss)
 		"report": report()
@@ -314,7 +322,9 @@ func victory():
 	score.create_tween().tween_property(score,"scale",Vector2.ONE,0.42).from(Vector2.ONE*0.58).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	y += 165
 	text_line(app.rating_caption(r),76,38)
-	if r.moves and app.game.enabled("bees"):
+	if r.get("rays",0):
+		text_line("Солнечный букет  ·  %d цветов  ·  +%d" % [r.rays,r.bouquet],82,38)
+	elif not r.has("bouquet") and r.moves and app.game.enabled("bees"):
 		text_line("Пчёлы  ·  %d     Каскады и цветы  +%d" % [r.moves,r.get("bee_points",r.moves*300)],79,38)
 	picture(body,"coin",280,y,80,80)
 	label(body,"+"+str(r.coins*(2 if r.doubled else 1)),364,y,218,80,56)
@@ -346,11 +356,11 @@ func victory():
 			text_line(["За окном зацвела вишня!","Впереди летние луга!","Закружились первые листья!"][int(r.id/25.0)-1],105)
 		action("Далее  ·  "+str(r.id+1),go("level",r.id+1),"gold",false,"paw" if p.coins>=profile.FOOD else "")
 	if r.s<3:
-		var next = app.game.LEVELS[r.id-1].thresholds[r.s]
+		var next = app.game.thresholds(p.last)[r.s] if p.last else app.game.LEVELS[r.id-1].thresholds[r.s]
 		if p.last and app.game.balance(p.last).get("rating_model","score")=="efficiency":
 			text_line("Для %d зв. нужно %d очк. или запас от %d" % [r.s+1,next,app.game.required_savings(p.last,r.s+1)],98,36)
 		else:
-			text_line("До следующей звезды  ·  %d очк." % maxi(0,next-r.score),80,38)
+			text_line("До следующей звезды  ·  %d очк." % maxi(0,next-p.last.get("rating_limit",r.score)),80,38)
 		action("Улучшить результат",go("level",r.id),"plum",false,"star")
 	if not r.doubled and r.coins and profile.rewarded_available():
 		action("Удвоить монеты  ·  тест рекламы",go("ad","double"),"mint",false,"coin")
@@ -646,13 +656,50 @@ func copy(output):
 	DisplayServer.clipboard_set(output.text)
 	app.toast("Скопировано" if DisplayServer.clipboard_get()==output.text else "Выделено для копирования")
 
+func export_journal():
+	if not OS.is_debug_build() or not p.get("journal",{}):
+		return
+	var journal = p.journal
+	var name = "Ryzhik-%s-L%d-%d.json"%[journal.mechanics,journal.level,int(Time.get_unix_time_from_system())]
+	var path = ("res://builds/" if app.no_save else "user://")+name
+	if not profile.Journal.save(journal,path):
+		app.toast("Не удалось сохранить журнал")
+		return
+	if AndroidCards.supported() and AndroidCards.publish(path,true,true):
+		app.toast("Журнал в Download/Ryzhik")
+		return
+	DisplayServer.clipboard_set(JSON.stringify(journal))
+	if OS.has_feature("pc") and not app.no_save:
+		OS.shell_open(ProjectSettings.globalize_path("user://"))
+	app.toast("Журнал сохранён. JSON скопирован")
+
+func toggle_version():
+	if OS.is_debug_build() and profile.sandbox:
+		app.game.use_v6 = not app.game.use_v6
+		restart_test()
+
+func pure_start():
+	if OS.is_debug_build() and profile.sandbox:
+		app.game.profile_name = "PURE_GAMEPLAY"
+		app.game.modifiers.clear()
+		profile.infinite_moves = false
+		restart_test()
+
+func restart_test():
+	var g = p.round if p.round else p.last
+	app.test_level(g.get("id",1),g.get("origin",1001))
+
 func developer():
 	if not OS.is_debug_build() or not profile.sandbox:
 		return
 	title = "Разработчик"
 	if OS.has_feature("pc"):
 		action("Редактор уровней",app.open_editor,"mint")
-	text_line("Отдельный тестовый профиль. При выходе изменения теста исчезнут.",117,39)
+	row("Заказы 1–3", "V6" if app.game.use_v6 else "V5",toggle_version)
+	action("Старт без усилителей",pure_start,"gold")
+	if p.get("journal",{}):
+		action("Экспорт партии · JSON",export_journal,"paper",false,"share")
+	text_line("Тестовый профиль. Переключение перезапускает заказ с тем же seed. Без партии стартует заказ 1.",176,36)
 	var season = int(arg) if arg!=null else floori(((p.round.id if p.round else profile.unlocked())-1)/25.0)
 	for i in 4:
 		button(body,app.CHAPTERS[i],4+i*214,y,203,85,go("developer",i),"mint" if season==i else "paper",39)

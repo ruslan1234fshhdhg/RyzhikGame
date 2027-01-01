@@ -1,3 +1,19 @@
+# Проверки 0.14.0-dev
+
+Выполните из GodotProject в PowerShell. Нужны Godot 4.8, Python 3 и Node. Сравнение цен и полные симуляции создают данные для следующего шага, поэтому важен порядок.
+
+~~~powershell
+New-Item -ItemType Directory -Force builds | Out-Null
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/run.ps1 -Compare -Graphics
+$godot = 'C:\Godot\Godot_v4.8-stable_win64_console.exe'
+& $godot --headless --quit-after 4 --script tests/compare_v6.gd
+& $godot --headless --quit-after 4 --script tests/ratings_v6.gd
+python -X utf8 tests/summary_v6.py
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build-android.ps1 -ApkName Ryzhik-0.14.0-dev.apk
+~~~
+
+Общая проверка включает tests/core_v6.gd и, с графикой, tests/screens_v6.gd. Проверьте отсутствие SCRIPT ERROR, ERROR и Assertion failed в журналах Godot. У последовательных запусков исследования должны быть строки PASS V6 fixed 866, PASS V6 simulation 1125 и PASS V6 ratings 406. CSV формируется в builds/v6-ratings.csv. Сводка и сценарии проверки на телефоне описаны в [GAMEPLAY_V6.md](GAMEPLAY_V6.md).
+
 # Проверки 0.13.0-dev
 
 Из GodotProject выполните общую проверку и отдельный поиск вариантов. Для первого прогона создайте папку builds, если её ещё нет.

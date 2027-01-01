@@ -298,7 +298,7 @@ func resolve(engine,before,path,tool,detailed=true):
 		pre = game.gravity(g,tip)
 		if capture:
 			pre.gravity = snapshot()
-		if next or game.left(g) or (game.enabled("bees") and g.moves):
+		if next or game.left(g) or (game.enabled("bees") and not g.get("v6",false) and g.moves):
 			game.refill(g,pre)
 		if capture:
 			pre.board = snapshot()
@@ -320,7 +320,7 @@ func resolve(engine,before,path,tool,detailed=true):
 	var win = game.left(g)==0
 	if win:
 		g.score += cfg.goal+cfg.final*g.moves
-	if not win or (game.enabled("bees") and g.moves):
+	if not win or (game.enabled("bees") and not g.get("v6",false) and g.moves):
 		game.tune(g)
 		var help_color = game.pity_color(g,before,tool) if game.enabled("pity") else ""
 		game.refill(g,final,help_color)

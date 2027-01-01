@@ -8,18 +8,19 @@ static func supported():
 	var version = JavaClassWrapper.wrap("android.os.Build$VERSION")
 	return version != null and version.SDK_INT >= 29
 
-static func publish(local_path, share):
+static func publish(local_path, share, journal=false):
 	if not supported():
 		return false
 	var runtime = Engine.get_singleton("AndroidRuntime")
 	var activity = runtime.getActivity()
 	var resolver = activity.getContentResolver()
-	var images = JavaClassWrapper.wrap("android.provider.MediaStore$Images$Media")
+	var images = JavaClassWrapper.wrap("android.provider.MediaStore$Downloads" if journal else "android.provider.MediaStore$Images$Media")
+	var mime = "application/json" if journal else "image/png"
 	var values_class = JavaClassWrapper.wrap("android.content.ContentValues")
 	var values = values_class.ContentValues()
 	values.put("_display_name",local_path.get_file())
-	values.put("mime_type","image/png")
-	values.put("relative_path","Pictures/Ryzhik")
+	values.put("mime_type",mime)
+	values.put("relative_path","Download/Ryzhik" if journal else "Pictures/Ryzhik")
 	values.put("is_pending","1")
 	var uri = resolver.insert(images.EXTERNAL_CONTENT_URI,values)
 	if not uri:
@@ -45,8 +46,8 @@ static func publish(local_path, share):
 		var intent_class = JavaClassWrapper.wrap("android.content.Intent")
 		var intent = intent_class.Intent()
 		intent.setAction(intent_class.ACTION_SEND)
-		intent.setType("image/png")
+		intent.setType(mime)
 		intent.putExtra(intent_class.EXTRA_STREAM,uri)
 		intent.addFlags(intent_class.FLAG_GRANT_READ_URI_PERMISSION)
-		activity.startActivity(intent_class.createChooser(intent,"Отправить открытку"))
+		activity.startActivity(intent_class.createChooser(intent,"Отправить журнал" if journal else "Отправить открытку"))
 	return true

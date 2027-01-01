@@ -56,6 +56,8 @@ var playback = 0
 const Replay = preload("res://systems/move_replay.gd")
 var last_tip = ""
 var saving_ok = true
+var skip_button
+var score_goal
 
 func _ready():
 	TranslationServer.set_locale("ru")
@@ -627,6 +629,7 @@ func play():
 	board.attract = p.settings.get("magnet",true)
 	board.finale.connect(func(): audio.cue(audio.WIN,1.0,-13))
 	board.bonus.connect(collect_bonus)
+	board.scored.connect(show_step_score)
 	board.bloom.connect(audio.effect)
 	var field_height = 178+174*(int(Array(game.spec(g).shape.split("")).max())-1)
 	var inset = 112 if season==0 or board.diagnostics else 0
@@ -673,8 +676,7 @@ func rating_caption(result):
 	var g = p.last
 	if not g or g.id!=result.id:
 		return "Звёзд за победу · %d" % result.s
-	var by_score = maxi(1,game.score_stars(g,result.score))
-	var reason = "За цель" if result.s==1 else ("За экономию ходов" if result.s>by_score else "За очки")
+	var reason = game.star_reason(g,result.score)
 	return "%s · запас %d из %d" % [reason,game.saved_moves(g),game.spec(g).moves]
 
 func show_rating(count,animate=false):
@@ -695,15 +697,27 @@ func set_score(score,thresholds):
 	# Шкала показывает очки. Звёзды загораются при прогнозе победы
 	# и при завершении хода, включая награду за экономию ходов.
 	var rating = p.result.s if p.result and view=="play" else 0
+	if rating and p.last.get("v6",false):
+		rating = game.stars(p.last,int(score)) if score>=p.last.score else 0
 	star_fill.size.x = 412*maxf(fill,rating/3.0)
 	show_rating(rating,true)
+
+func show_step_score(value):
+	var g = board.result.g
+	set_score(value,game.thresholds(g))
+	if is_instance_valid(score_goal):
+		var left = maxi(0,game.spec(g).target-value)
+		score_goal.text = str(left) if left else "✓"
 
 func collect_bonus(remaining,score):
 	if points_tween:
 		points_tween.kill()
 	moves_label.text = str(remaining)
-	set_score(score,game.spec(p.last).thresholds)
-	note.text = "Пчёлы  ·  %d из %d   ·   +%d очков" % [p.last.moves-remaining,p.last.moves,score-p.last.score]
+	set_score(score,game.thresholds(p.last))
+	if p.last.get("v6",false):
+		note.text = "Солнечный букет  ·  %d из %d   ·   +%d очков" % [p.result.rays-remaining,p.result.rays,score-p.last.score]
+	else:
+		note.text = "Пчёлы  ·  %d из %d   ·   +%d очков" % [p.last.moves-remaining,p.last.moves,score-p.last.score]
 	react("happy")
 	if remaining%3==0:
 		audio.effect()
@@ -716,7 +730,7 @@ func draw_hud(g,previous = -1):
 	moves_label = label(moves,"∞" if profile.infinite_moves and game.enabled("moves") else g.moves,6,48,186,100,78,CREAM if g.moves>=4 else Color("ffbc8f"))
 	score_label = label(hud,g.score,235,0,476,98,79,GOLD,BODY,6)
 	var spec = game.spec(g)
-	var ts = spec.thresholds
+	var ts = game.thresholds(g)
 	panel(hud,254,116,426,27,"432316","512616",13)
 	star_fill = paint(hud,261,123,412*minf(1,float(g.score)/ts[2]),13,"ffdb57")
 	star_icons = []
@@ -728,6 +742,7 @@ func draw_hud(g,previous = -1):
 		points_tween = hud.create_tween()
 		points_tween.tween_method(set_score.bind(ts),float(previous),float(g.score),0.26 if board.relaxed else 0.46)
 	var goal = button(hud,"",744,13,260,149,dialog.bind("mission"),"navy")
+	score_goal = null
 	var rows = [[symbol(spec.mode),game.main_left(g)]]
 	if spec.floor:
 		rows.append(["medal",game.points_left(g)])
@@ -737,7 +752,9 @@ func draw_hud(g,previous = -1):
 		var icon = picture(goal,pair[0],14,y,65,65)
 		if pair[0] in ["t","p","y","b"]:
 			icon.texture = flower(pair[0],5)
-		label(goal,pair[1] if pair[1] else "✓",81,y-4,164,72,48,CREAM if pair[1] else GOLD)
+		var counter = label(goal,pair[1] if pair[1] else "✓",81,y-4,164,72,48,CREAM if pair[1] else GOLD)
+		if g.get("v6",false) and spec.mode=="score":
+			score_goal = counter
 	if previous>=0 and g.score>previous:
 		score_label.pivot_offset = score_label.size/2
 		score_label.create_tween().tween_property(score_label,"scale",Vector2.ONE,0.45).from(Vector2.ONE*1.2)
@@ -838,15 +855,23 @@ func commit(path):
 		audio.effect(true)
 	forecast_back.hide()
 	board.animate(r,path[-1])
-	draw_hud(r.g,-1 if board.diagnostics and playback>=2 else r.g.score-r.points)
+	var modern = r.g.get("v6",false)
+	draw_hud(r.g,-1 if modern or (board.diagnostics and playback>=2) else r.g.score-r.points)
+	if modern:
+		show_step_score(r.g.score-r.points+r.link_points)
+		if r.win and r.get("flight",[]):
+			moves_label.text = str(r.flight.size())
+			skip_button = button(screen,"Букет × %d   ·   Пропустить" % r.flight.size(),172,26,736,100,board.skip_bouquet,"mint",48)
 	react("happy" if r.win or r.mega else ("wink" if r.waves.size()>1 else "watch"))
 	note.text = ("Победа! Пчёлы раскрывают цветы  ·  %d" % r.g.moves if r.g.moves and game.enabled("bees") else "Заказ выполнен!") if r.win else mission(r.g)
+	if modern and r.win:
+		note.text = "Заказ выполнен!" if not r.flight else "Каждый сбережённый ход раскрывает цветок в букете"
 	bar.size.x = 0
 	power_label.text = "Сила"
 	var combo = r.win or (r.g.moves>0 and (r.mega or r.blooms>=4))
 	if r.depth>1 and not r.win:
 		note.text = "Каскад ×%d   ·   +%d за цветение" % [r.depth,r.bloom_points]
-	if combo and not (board.diagnostics and playback>=2):
+	if combo and not modern and not (board.diagnostics and playback>=2):
 		var praise = "Победа!" if r.win else ("Мегацветение!" if r.mega else "Каскад ×%d" % r.depth if r.depth>1 else "Цветопад!")
 		var shout = label(screen,praise,20,h*0.37,1040,218,156,Color("fff8bd"),HAND,23)
 		shout.pivot_offset = shout.size*0.5
@@ -855,7 +880,7 @@ func commit(path):
 		pop.tween_property(shout,"scale",Vector2.ONE,0.33).from(Vector2.ONE*0.58).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		pop.tween_property(shout,"modulate:a",0.0,0.33).set_delay(0.26)
 		pop.tween_callback(shout.queue_free)
-	if r.points and not (board.diagnostics and playback>=2):
+	if r.points and not modern and not (board.diagnostics and playback>=2):
 		var fly = label(screen,"+"+str(r.points),-40,h*0.47,1020,154,115 if combo else 89,GOLD,BODY,18)
 		fly.pivot_offset = fly.size/2
 		var tw = fly.create_tween().set_parallel()
@@ -875,11 +900,14 @@ func commit(path):
 		last_tip = "Роза раскрылась! На поле два супербутона."
 
 func after_move():
+	if is_instance_valid(skip_button):
+		skip_button.queue_free()
+		skip_button = null
 	locked = false
 	if p.result:
 		if points_tween:
 			points_tween.kill()
-		set_score(p.result.score,game.spec(p.last).thresholds)
+		set_score(p.result.score,game.thresholds(p.last))
 		audio.effect(true)
 		if not p.name:
 			adopt()
@@ -923,6 +951,11 @@ func developer():
 		original = profile
 		profile = Profile.new()
 		profile.test_profile()
+		profile.capture_moves = true
+		if original.p.has("journal"):
+			p.journal = original.p.journal.duplicate(true)
+		if original.p.round:
+			game.use_v6 = original.p.round.get("v6",game.use_v6 if original.p.round.id>3 else false)
 		profile.last_report = original.last_report
 		if original.p.round:
 			p.round = original.p.round.duplicate(true)
@@ -949,6 +982,7 @@ func replay_move():
 		toast("Нет файла или расчёт разошёлся")
 		return
 	profile.game = check.game
+	p.erase("journal")
 	p.round = check.before
 	p.result = null
 	play()

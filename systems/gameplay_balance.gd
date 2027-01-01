@@ -65,11 +65,21 @@ static func triangle(n):
 
 # Разность накопленных сумм в BloomMove сохраняет цену раскрытия
 # независимо от распределения источников по волнам.
+# Все три кривые пользуются прежней ценой линии D.
+static func cascade_curve(cfg,variant):
+	match variant:
+		"A": # V5
+			cfg.merge({"bend":5,"soft_increment":4,"burst_cap":20},true)
+		"B":
+			cfg.merge({"bend":5,"soft_increment":10,"burst_cap":0},true)
+		"C":
+			cfg.merge({"bend":10,"soft_increment":6,"burst_cap":30},true)
+
 static func bloom_score(n,cfg):
 	var model = cfg.get("score_model","A")
 	if model=="B":
 		return cfg.base*n + cfg.linear_increment*triangle(n)
-	if model!="D":
+	if model!="D" or not cfg.burst_cap:
 		return cfg.base*n + cfg.increment*triangle(n)
 	var front = mini(n,cfg.bend)
 	var tail = n-front
